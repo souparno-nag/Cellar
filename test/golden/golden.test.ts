@@ -126,4 +126,7 @@ describe('golden workbooks', () => {
   it('basic', () => runGolden('basic'));
   it('cross-sheet', () => runGolden('cross-sheet'));
   it('names', () => runGolden('names'));
+  it('anchors', () => runGolden('anchors'));
+  it('whole-column', () => runGolden('whole-column'));
+  it('strings', () => runGolden('strings'));
 });
