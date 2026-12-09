@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { QueryRow } from '../core/runner.js';
 import { splitStatements } from './loader.js';
+import { traceBfs } from './bfs-fallback.js';
 import { NodeRunner } from './node-runner.js';
 
 /** Failure of the trace command; the CLI prints the message and exits non-zero. */
@@ -39,5 +40,6 @@ export async function runTrace(store: string, cellId: string): Promise<QueryRow[
   const runner = new NodeRunner(store, { readOnly: true });
   const found = await runner.run('MATCH (c:Cell {id: $id}) RETURN c.id AS id', { id: cellId });
   if (found.length === 0) throw new TraceError(`cell not found in ${store}: ${cellId}`);
-  return runner.run(traceQueryText(), { id: cellId });
+  // Breadth-first fallback (Req 14.5); trace.cypher remains the golden-proven reference.
+  return traceBfs(runner, cellId);
 }

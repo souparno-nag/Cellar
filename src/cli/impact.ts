@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { QueryRow } from '../core/runner.js';
 import { splitStatements } from './loader.js';
+import { impactBfs } from './bfs-fallback.js';
 import { NodeRunner } from './node-runner.js';
 
 /** Failure of the impact command; the CLI prints the message and exits non-zero. */
@@ -41,5 +42,6 @@ export async function runImpact(store: string, cellIds: string[]): Promise<Query
     const found = await runner.run('MATCH (c:Cell {id: $id}) RETURN c.id AS id', { id });
     if (found.length === 0) throw new ImpactError(`cell not found in ${store}: ${id}`);
   }
-  return runner.run(impactQueryText(), { ids: cellIds });
+  // Breadth-first fallback (Req 15.5); impact.cypher remains the golden-proven reference.
+  return impactBfs(runner, cellIds);
 }

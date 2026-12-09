@@ -33,3 +33,19 @@
 | `impact Data!A1` | 22180 ms | 22144, 22120, 22180, 22568, 22566 | 1 s | FAIL |
 
 - Verdict: `ANY SHORTEST` did not pass. Trace and impact are over 1 s on a deep chain, so the breadth-first fallback (task 12.5) is needed. Import is also over its 2 s limit (3.5 s); the fallback does not address that, so import needs its own look (the time includes about 0.2 s of Node start-up; the split between parse, build and load was not measured).
+
+## Breadth-first fallback (task 12.5, Requirements 14.5, 15.5)
+
+- Choice: `trace` and `impact` now use `src/cli/bfs-fallback.ts`. It runs one hop per query with `UNWIND $frontier` (two queries per level: direct `READS`, and `READS` to a Range then `COVERS`), keeps the visited set and step counts in TypeScript, then fetches properties, labels and the output flag in one query. Steps count Cell nodes only, as in the Cypher files. `queries/trace.cypher` and `queries/impact.cypher` stay as the golden-proven reference.
+- Equivalence: an ad-hoc script (deleted) compared the fallback with the Cypher files for every cell as the start cell in the `basic`, `cross-sheet`, `cycle`, `names`, `arrays` and `whole-column` golden stores. Rows were identical (same columns, same order).
+- Rerun of `scripts/time-check.ts` (same workbook and method as above):
+
+| Command | Median | Limit | Result |
+|---|---|---|---|
+| `import` | 3545 ms | 2 s | FAIL (unchanged, not touched) |
+| `trace Summary!A2` | 1834 ms | 1 s | FAIL |
+| `trace Calc!A2500` | 1849 ms | 1 s | FAIL |
+| `impact Data!A1` | 1880 ms | 1 s | FAIL |
+
+- Trace and impact dropped from 22-24 s to about 1.8 s but are still over 1 s. The remaining time is mostly opening the store, not the traversal. Measured on `timing.rl`: `NodeRunner` open (read-only) 1344 ms; 1,000 direct hop queries 80 ms; 1,000 range hop queries 59 ms. The 2,500-level traversal is therefore about 0.3 s, and Node start-up is about 0.2 s. No change to the traversal can bring the CLI under 1 s while the open costs 1.3 s. A decision is needed on the limit, on what the open is doing (the whole graph is held in memory), or on measuring query time separately from open time.
+- Import time split (one process, same workbook, two runs, ms): read 0, parse 55, derive 84, build 33, load 3300. Load is about 94% of the import. The loader was not changed.
