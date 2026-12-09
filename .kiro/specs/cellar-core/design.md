@@ -85,6 +85,7 @@ cellar/
     spike-node.ts         # Requirement 2 (Node spike)
     time-check.ts         # Requirements 13.9, 14.4, 15.4 (Timing_Check)
     sample-formulas.ts    # Requirement 21 (formula sample for the manual gate)
+    fetch-enron-gate.sh   # Requirement 22 (10 Enron files into data/enron/, not committed)
   web/
     spike.ts              # Requirement 3 (WASM spike page, out of scope beyond the spike)
   test/

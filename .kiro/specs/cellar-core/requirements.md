@@ -344,3 +344,15 @@ Decisions confirmed with the user:
 2. WHEN the script runs, THE script SHALL open the Store with `readOnly: true` and print, for each sampled formula cell, its id, formula, direct precedents (one hop over READS, with ranges shown as the range id) and any Untraceable_Reasons.
 3. WHEN the script runs twice with the same Store and seed, THE script SHALL print the same sample.
 4. THE script SHALL NOT write to the Store.
+
+### Requirement 22: Enron files for the gate
+
+**User Story:** As the project owner, I want a small Enron sample downloaded for me, so that I have real workbooks for the manual gate without fetching the 6.5 GB repository.
+
+#### Acceptance Criteria
+
+1. THE Repository SHALL contain a script `scripts/fetch-enron-gate.sh` that downloads 10 random `.xls` files between 30 KB and 300 KB from the `nuix/` folder of `SheetJS/enron_xls` into `data/enron/`, one file at a time, without cloning the repository.
+2. THE script SHALL write the source path and SHA-256 of each downloaded file to `docs/enron-gate-files.txt`, so the sample can be fetched again.
+3. THE Repository SHALL NOT contain the downloaded files in any commit.
+4. WHEN the files are downloaded, THE developer SHALL import each with `cellar import` and record in `docs/enron-gate-files.txt` its formula count, Parse_Coverage, or the import error.
+5. THE choice of which three files are used in the gate SHALL be left to the user.

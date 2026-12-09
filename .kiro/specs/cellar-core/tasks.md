@@ -14,15 +14,15 @@ Conventions that apply to every task:
 
 ## Tasks
 
-- [ ] 1. Repository scaffold and project rules
-  - [ ] 1.1 Create the TypeScript project
+- [x] 1. Repository scaffold and project rules
+  - [x] 1.1 Create the TypeScript project
     - `package.json` (Node >= 18 in `engines`, scripts `build`, `test`), strict `tsconfig.json`, Vitest config, commander, fast-check, SheetJS from the CDN tarball, `@relate/relate`
     - Create directories `src/core`, `src/cli`, `queries`, `samples`, `stores`, `test`, `docs` (with `.gitkeep` where empty)
     - Verify `npm test` runs the Vitest suite and reports a result on a clean checkout
     - Commit the work
     - _Requirements: 1.1, 1.2, 1.5_
 
-  - [ ] 1.2 Write CLAUDE.md, .gitignore and docs
+  - [x] 1.2 Write CLAUDE.md, .gitignore and docs
     - `CLAUDE.md` from the guide's template in "Working with Claude Code", with every rule listed in Requirement 1.3, including the commit rule, "never guess a reference" and "never recalculate formulas"
     - `.gitignore` excludes `data/`, `node_modules/` and `spike.rl`
     - Copy `Cellar master build guide.md` to `docs/build-guide.md`
@@ -266,6 +266,14 @@ Conventions that apply to every task:
     - Commit the work
     - _Requirements: 21.1, 21.2, 21.3, 21.4_
 
+  - [ ] 12.8 Download the Enron files for the gate
+    - Write `scripts/fetch-enron-gate.sh`: list blobs with `gh api "repos/SheetJS/enron_xls/git/trees/master?recursive=1"`, keep `nuix/*.xls` between 30 KB and 300 KB, pick 10 with `shuf`, download each from `https://raw.githubusercontent.com/SheetJS/enron_xls/master/<path>` into `data/enron/`
+    - Write each file's source path and SHA-256 to `docs/enron-gate-files.txt`
+    - Run the script, then run `cellar import` on each file and add its formula count and Parse_Coverage (or the import error) to `docs/enron-gate-files.txt`
+    - Do not pick the three gate files; leave that to the user
+    - Confirm `git status` shows nothing under `data/`, then commit the script and `docs/enron-gate-files.txt` only
+    - _Requirements: 22.1, 22.2, 22.3, 22.4, 22.5_
+
 - [ ] 13. Core purity check
   - [ ] 13.1 Write the no-Node-imports test
     - `test/no-node-imports.test.ts`: walk `src/core` and fail on any Node built-in import (`fs`, `path`, `crypto`, `node:*`, and so on) or `@relate/*` import
@@ -283,7 +291,7 @@ Conventions that apply to every task:
 
 Owner: the project owner. Run after task 14.
 
-1. Gate_Workbooks: five real workbooks, two authored by you and three from the Enron sample.
+1. Gate_Workbooks: five real workbooks, two authored by you and three from the Enron sample. Pick the three Enron files from `docs/enron-gate-files.txt` (task 12.8), choosing ones with formulas that imported.
 2. Import each with `cellar import`. Confirm the import completes and the printed counts and Parse_Coverage are plausible.
 3. For each workbook, run `scripts/sample-formulas.ts <store> -n 10` and confirm that each sampled formula's precedents match the spreadsheet application's Trace Precedents. The real workbooks are the only check on shared formulas (Req 4.4).
 4. Confirm that `trace` and `impact` each answer in under 1 second on every workbook.
@@ -337,7 +345,7 @@ _Requirements: 20.1, 20.2, 20.3, 20.4, 20.5, 20.6, 20.7, 20.8_
     { "id": 31, "tasks": ["12.4"] },
     { "id": 32, "tasks": ["12.5"] },
     { "id": 33, "tasks": ["12.6"] },
-    { "id": 34, "tasks": ["12.7"] },
+    { "id": 34, "tasks": ["12.7", "12.8"] },
     { "id": 35, "tasks": ["13.1"] },
     { "id": 36, "tasks": ["14"] }
   ]
