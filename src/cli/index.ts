@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { Command } from 'commander';
 import { formatSummary, ImportError, runImport } from './import.js';
+import { formatTrace, runTrace } from './trace.js';
 
 const program = new Command();
 program.name('cellar').description('Turn a spreadsheet into a graph you can trace and query.');
@@ -21,6 +22,20 @@ program
       } else {
         console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);
       }
+      process.exit(1);
+    }
+  });
+
+program
+  .command('trace <store> <cellId>')
+  .description('Show every precedent of a cell, nearest first')
+  .action(async (store: string, cellId: string) => {
+    try {
+      const rows = await runTrace(store, cellId);
+      console.log(formatTrace(rows));
+      process.exit(0);
+    } catch (e) {
+      console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);
       process.exit(1);
     }
   });
