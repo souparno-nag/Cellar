@@ -27,3 +27,23 @@ What the AI agent wrote and what the user changed, one entry per milestone check
 
 **User changed:**
 - _Add any edits made during M1 here._
+
+## M2: Runner, loader and CLI
+
+**Agent wrote:**
+- The `Runner` interface (`src/core/runner.ts`) and `NodeRunner` (`src/cli/node-runner.ts`): read-only by default, parameters passed straight to the driver, Relate errors wrapped as `CellarRunnerError`.
+- The query files `queries/schema.cypher`, `queries/trace.cypher` and `queries/impact.cypher`, proven against in-memory golden Stores.
+- The loader (`src/cli/loader.ts`): schema first, nodes before relationships, `UNWIND $rows` batches with a commit per batch, null stripping, partial `.rl` file deleted on failure.
+- The CLI commands `import`, `trace`, `impact` and `query` (`src/cli/`), with the breadth-first fallback (`src/cli/bfs-fallback.ts`) used by `trace` and `impact`.
+- The timing check (`scripts/time-check.ts`), the formula sample script (`scripts/sample-formulas.ts`) and the Enron fetch script (`scripts/fetch-enron-gate.sh`).
+- The no-Node-imports test (`test/no-node-imports.test.ts`).
+
+**Timing_Check outcome (numbers in `docs/spike-notes.md`):**
+- On a 10,002-cell workbook, `import` took about 3.5 s against a 2 s limit, with the load step about 94% of that.
+- `ANY SHORTEST` took 22 to 24 s for `trace` and `impact` on a deep chain, so the fallback was added. It brought them to about 1.8 s, still over the 1 s limit.
+- Opening the Store read-only takes about 1.3 s, so the limit cannot be met by changing the traversal. This needs a user decision.
+
+**Enron sample files:** two of the ten downloaded files failed to import (`docs/enron-gate-files.txt`). One has a non-xls file signature. The other fails at the build stage with `n.refersTo.trim is not a function`.
+
+**User changed:**
+- _Add any edits made during M2 here._
