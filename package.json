@@ -1,0 +1,26 @@
+{
+  "name": "cellar",
+  "version": "0.1.0",
+  "description": "Turns a spreadsheet into a graph of cells and references stored in one Relate .rl file.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@relate/relate": "^1.6.0",
+    "commander": "^13.1.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  },
+  "devDependencies": {
+    "@types/node": "^18.19.0",
+    "fast-check": "^4.11.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}
