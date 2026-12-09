@@ -19,3 +19,12 @@ inclusion: always
 - Errors are typed: `RelateError` carries `gqlStatus`, `code` and `retryable`.
 - The whole graph is held in memory. Sample large corpora; do not load them into one store.
 - Docs: https://relatedb.ai/docs/
+
+## Local references
+
+Read these before writing code that touches Relate. Once they exist, they take precedence over memory or guesses about the API.
+
+- `docs/relate-agent-context.txt`: CLI command reference for the installed version
+- `docs/relate/client-javascript.md`: Node binding (`@relate/relate`), for the runner, loader and Node spike
+- `docs/relate/client-wasm.md`: browser build (`@relate/relate-wasm`), for the WASM spike
+- `docs/relate/agent-safety.md`: read-only opens and safe mode
