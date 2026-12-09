@@ -74,7 +74,7 @@ cellar/
       trace.ts          # Requirement 14
       impact.ts         # Requirement 15
       query.ts          # Requirement 16
-      bfs-fallback.ts   # Requirement 14.5 / 15.5 (TypeScript BFS fallback)
+      bfs-fallback.ts   # Requirement 14.5 / 15.5 (only if the Timing_Check fails)
       index.ts          # commander wiring
   queries/
     schema.cypher       # Requirement 11.3
@@ -83,6 +83,8 @@ cellar/
   scripts/
     make-golden.ts       # Requirement 17.1 (writes the 9 golden workbooks)
     spike-node.ts         # Requirement 2 (Node spike)
+    time-check.ts         # Requirements 13.9, 14.4, 15.4 (Timing_Check)
+    sample-formulas.ts    # Requirement 21 (formula sample for the manual gate)
   web/
     spike.ts              # Requirement 3 (WASM spike page, out of scope beyond the spike)
   test/
@@ -92,7 +94,11 @@ cellar/
   samples/                 # golden workbook .xlsx output (generated, not hand-edited)
   stores/                  # .rl stores for samples (M2 does not require committing demo workbooks)
   docs/
-    spike-notes.md         # Requirement 2.5, 3.2
+    spike-notes.md         # Requirement 2.5, 3.2, 14.5
+    build-guide.md         # Requirement 1.6 (copy of the master build guide)
+    ai-use.md              # Requirement 1.7 (AI-use log, one entry per checkpoint)
+    relate-agent-context.txt  # Requirement 2.6 (output of `relate agent-context`)
+  CLAUDE.md                # Requirement 1.3 (guide's template plus the commit rule)
 ```
 
 This matches the guide's Repo layout, scoped down to M0–M2: no `web/` Vite app beyond the WASM spike, no `eval/`, no `.claude/skills/`.
@@ -127,12 +133,12 @@ export interface GraphBatch {
 
   hasSheet: HasSheetRow[];
   hasCell: HasCellRow[];
-  readsCell: ReadsRow[];       // target label Cell
-  readsRange: ReadsRow[];      // target label Range
-  readsName: ReadsRow[];       // target label Name (via: 'name' edges land on the Name node itself)
+  readsCell: ReadsRow[];       // target label Cell; includes via: 'direct' and via: 'name'
+  readsRange: ReadsRow[];      // target label Range; includes via: 'range' and via: 'name'
   coversCell: CoversRow[];
-  usesName: UsesNameRow[];
-  refersTo: RefersToRow[];
+  usesName: UsesNameRow[];     // Cell -> Name
+  refersToCell: RefersToRow[]; // Name -> Cell
+  refersToRange: RefersToRow[];// Name -> Range
   down: NeighbourRow[];
   right: NeighbourRow[];
   labelledBy: LabelledByRow[];
@@ -140,7 +146,11 @@ export interface GraphBatch {
 }
 ```
 
-Every row type carries at minimum the `Stable_Id` fields needed by the loader to `MATCH ... {id: ...}` with the correct label (Requirement 12.4); relationship rows are **pre-split by target label** (`readsCell` vs `readsRange` vs `readsName`) rather than a single polymorphic `reads` array, because the loader must issue a separately-labelled `MATCH` per target type to use the id index (guide, "Loading into Relate" → Node loader; Requirement 9.2, 12.4).
+Every row type carries at minimum the `Stable_Id` fields needed by the loader to `MATCH ... {id: ...}` with the correct label (Requirement 12.4); relationship rows are **pre-split by target label** (`readsCell` vs `readsRange`, `refersToCell` vs `refersToRange`) rather than a single polymorphic array, because the loader must issue a separately-labelled `MATCH` per target type to use the id index (guide, "Loading into Relate" → Node loader; Requirement 9.2, 12.4).
+
+**READS never targets a Name node.** A formula that reads a defined name gets a `USES_NAME` edge to the Name node, and a `READS {via: 'name'}` edge straight to the name's target, which lands in `readsCell` or `readsRange` (Requirement 9.6). This keeps trace and impact on `READS|COVERS` only, as the guide's Graph model requires. If `READS` pointed at the Name node, traversals would stop there and never reach the input cells.
+
+**Import_Metadata is an input.** `buildGraphBatch` takes `{ sha256, importedAt, cellarVersion }` from its caller (Requirement 9.11). `src/cli/import.ts` computes `sha256` with `node:crypto`, reads the clock, and reads the version from `package.json`. Core can't do this itself: it may not import `node:crypto`, and Node 18 does not enable the global Web Crypto API by default. Keeping these values out of core also keeps the builder deterministic (Requirement 9.8). Golden tests pass fixed metadata and exclude these three properties from comparison (Requirement 17.10).
 
 **Stable_Id formats** (Requirement 9.3, matches the guide's Graph model table exactly):
 
@@ -163,7 +173,9 @@ This is the core of the Resolver (Requirement 6) and how it feeds the Graph_Buil
 | Range `C2:C40` (6.2) | `RangeRef { sheet, r0,c0,r1,c1, rows, cols, size }` | One shared `Range` node (dedup by Stable_Id) + `READS {via:'range'}` Cell→Range + `COVERS` Range→each populated Cell inside (9.7) | — |
 | Whole column/row `C:C`, `3:3` (6.3) | `RangeRef` clipped to sheet's used range, `whole_axis: true` | Same as Range, with `whole_axis: true` property on the Range node | — |
 | Cross-sheet `Inputs!B2`, `'P&L 2001'!C2:C9` (6.4) | Cell/RangeRef resolved against the named sheet's own grid; `cross_sheet: true` | Same as Cell/Range above, `cross_sheet: true` on the `READS` edge | — |
-| Defined name `TaxRate` (6.5) | `NameRef { name, target: CellRef \| RangeRef }` resolved to the name's `refers_to` target | `USES_NAME` Cell→Name, `REFERS_TO` Name→target, plus `READS {via:'name'}` Cell→target (9.6) | — |
+| Defined name `TaxRate` → cell or range (6.5) | `NameRef { name, target: CellRef \| RangeRef }` resolved to the name's `refers_to` target | `USES_NAME` Cell→Name, `REFERS_TO` Name→target, plus `READS {via:'name'}` Cell→target Cell or Range, never Cell→Name (9.6) | — |
+| Defined name → constant, e.g. `=0.18` (6.16) | `NameRef { name, target: null, constant: true }` | `USES_NAME` Cell→Name only. No `REFERS_TO`, no `READS` | — |
+| Defined name → any other expression, e.g. `=Sheet1!$A$1*2` (6.17) | `NameRef { name, target: null }` | `USES_NAME` Cell→Name only. No `REFERS_TO`, no `READS` | `name-expr` |
 | Union `SUM(A1:A5, C1:C5)` (6.6) | List of N independent Ref results, one per comma-separated part | One `READS`/`COVERS` set per part, exactly as if each part were its own single reference (9.5 dedup still applies across parts) | — |
 | `INDIRECT(...)`, `OFFSET(...)` (6.7) | Static arguments recorded, no target resolved | No `READS` edge created for the dynamic part | `dynamic` |
 | 3D reference `Jan:Dec!B2` (6.8) | No target resolved | No `READS` edge | `3d-ref` |
@@ -185,20 +197,20 @@ Every untraceable row ends up in `Cell.reasons` (a list, since one formula can h
 
 ### `core/derive.ts` (Requirement 8)
 
-- **Neighbours** (8.1–8.2): for every populated cell, scan down/right in the sheet's populated-cell index (not a dense grid) to the next populated cell, recording `gap` (cells skipped); `gap_below`/`gap_right` are computed for every cell, populated or not, as the distance to the next populated cell in that direction (possibly "none" if off-sheet).
-- **Labels** (8.3–8.4): for each number/formula cell, scan left (row label) and up (column label) through populated cells only, stopping at the first text (`label`-kind) cell, capped at 20 cells; no match within 20 means no label recorded for that direction.
-- **SCC** (8.5–8.7): iterative Tarjan over the precedent graph (ranges expanded to covered cells), using an explicit stack of frames instead of recursion, so a 100,000-cell running-total column does not overflow the JS call stack (8.7). Components with size > 1, or a self-loop, get a shared `scc` id written onto every member cell (8.6).
-- **Level** (8.8): topological order over the SCC-condensed graph (acyclic once cycles are condensed to one node each), `level[cell] = 1 + max(level[precedent] for precedent in expanded precedents)`, `0` for cells with no formula precedents.
+- **Neighbours** (8.1): for every populated cell, scan down/right in the sheet's populated-cell index (not a dense grid) to the next populated cell, recording `gap` (cells skipped) on the `DOWN` or `RIGHT` relationship. A cell with no populated cell in a direction gets no relationship in that direction. The gap is a relationship property only; Cell nodes carry no gap properties.
+- **Labels** (8.2–8.3): for each number/formula cell, scan left (row label) and up (column label) through populated cells only, stopping at the first text (`label`-kind) cell, capped at 20 cells; no match within 20 means no label recorded for that direction.
+- **SCC** (8.4–8.6): iterative Tarjan over the precedent graph (ranges expanded to covered cells), using an explicit stack of frames instead of recursion, so a 100,000-cell running-total column does not overflow the JS call stack (8.6). Components with size > 1, or a self-loop, get a shared `scc` id written onto every member cell (8.5).
+- **Level** (8.7): topological order over the SCC-condensed graph (acyclic once cycles are condensed to one node each), `level[component] = 1 + max(level[precedent component])`, `0` for components with no formula precedents. Every cell in a component gets the component's level.
 
 ### `core/graph.ts` (Requirement 9)
 
-Pure function `buildGraphBatch(model: WorkbookModel, derived: DerivedProps): GraphBatch`. Responsibilities:
+Pure function `buildGraphBatch(model: WorkbookModel, derived: DerivedProps, meta: ImportMetadata): GraphBatch`, where `ImportMetadata = { sha256: string; importedAt: string; cellarVersion: string }`. Responsibilities:
 
 - Assigns every node its Stable_Id (9.3).
 - Classifies each `Cell.kind` as `formula` (has formula text), `input` (typed number/bool/date, no formula), `label` (typed text, no formula), or `empty` — and `empty` cells are created **only** as the target of a direct `READS`/`COVERS` from some formula, never pre-created for every blank cell in the used range (9.4).
 - Dedupes `Range` nodes by Stable_Id: two formulas reading the literal same range text produce one `Range` node and two `READS` edges into it (9.7).
 - Dedupes `READS` edges: a formula that references the same target more than once (`A1+A1`, or a union part that overlaps another part) produces exactly one `READS` edge per distinct target (9.5).
-- Is a pure function of its inputs: calling it twice on model/derived data built from identical bytes produces deep-equal output (9.8) — no `Date.now()`, no random ids, no `Map`/`Set` iteration order leaking into array order (rows are sorted by Stable_Id before being returned).
+- Is a pure function of its inputs: calling it twice on model/derived data built from identical bytes, with the same `meta`, produces deep-equal output (9.8, 9.11) — no `Date.now()`, no random ids, no `Map`/`Set` iteration order leaking into array order (rows are sorted by Stable_Id before being returned).
 - Sets `Workbook.cells`, `Workbook.formulas`, `Workbook.untraceable` from actual counted totals over the batch it just built, never from a separately tracked counter that could drift (9.9).
 
 ## Data Models
@@ -285,9 +297,9 @@ For any generated sheet name (including names containing spaces, `&`, or an apos
 
 ### Property 6: Defined-name reads are equivalent to reading the name's target
 
-For any generated defined name bound to a cell or range target, and any formula that references that name, the Resolver/Graph_Builder together produce a `USES_NAME` edge to the Name node, a `REFERS_TO` edge from the Name to its target, and exactly one `READS {via: 'name'}` edge from the formula's cell straight to that same target.
+For any generated defined name bound to a cell or range target, and any formula that references that name, the Resolver/Graph_Builder together produce a `USES_NAME` edge to the Name node, a `REFERS_TO` edge from the Name to its target, and exactly one `READS {via: 'name'}` edge from the formula's cell straight to that same target, never to the Name node. For a name bound to a constant, the only edge is `USES_NAME`, and the cell is not untraceable.
 
-**Validates: Requirements 6.5, 9.6**
+**Validates: Requirements 6.5, 6.16, 9.6**
 
 **Verified by:** Resolver half (name resolves to its target) is a tested property in `test/core/resolver.test.ts`. The Graph_Builder half (`USES_NAME`, `REFERS_TO`, `READS {via:'name'}` edges) is a design invariant verified by the `names` golden workbook.
 
@@ -301,9 +313,9 @@ For any generated function call whose argument list is a comma-separated union o
 
 ### Property 8: Untraceable constructs are classified correctly and never guessed
 
-For any generated formula containing exactly one instance of a construct from `{INDIRECT, OFFSET} -> dynamic`, `3D-range -> 3d-ref`, `external-workbook-ref -> external`, `structured-table-ref -> table-ref`, `spill-ref -> spill`, `#REF! -> broken-ref`, the Resolver flags the cell untraceable with precisely that reason code, the `reasons` list contains that code, and no `READS` edge is created pointing at any target for that construct (no guessed cell or range is ever produced in its place).
+For any generated formula containing exactly one instance of a construct from `{INDIRECT, OFFSET} -> dynamic`, `3D-range -> 3d-ref`, `external-workbook-ref -> external`, `structured-table-ref -> table-ref`, `spill-ref -> spill`, `#REF! -> broken-ref`, `defined name bound to an expression -> name-expr`, the Resolver flags the cell untraceable with precisely that reason code, the `reasons` list contains that code, and no `READS` edge is created pointing at any target for that construct (no guessed cell or range is ever produced in its place).
 
-**Validates: Requirements 6.7, 6.8, 6.9, 6.10, 6.11, 6.12, 6.13**
+**Validates: Requirements 6.7, 6.8, 6.9, 6.10, 6.11, 6.12, 6.13, 6.17**
 
 **Verified by:** Tested property: `test/core/resolver.test.ts`. Also exercised by the `untraceable` golden workbook (no guessed `READS` edges).
 
@@ -341,9 +353,9 @@ For any generated formula calling a set of functions in any mixed case, the cell
 
 ### Property 13: DOWN/RIGHT neighbours and gaps match a reference linear scan
 
-For any generated sheet layout of populated and empty addresses, the Deriver's `DOWN`/`RIGHT` neighbour and `gap`/`gap_below`/`gap_right` for every cell equal those produced by a straightforward reference scan (walk forward one address at a time until a populated cell is found, counting skipped cells), including for cells with no populated neighbour in that direction.
+For any generated sheet layout of populated and empty addresses, the Deriver's `DOWN`/`RIGHT` relationships and their `gap` values for every populated cell equal those produced by a straightforward reference scan (walk forward one address at a time until a populated cell is found, counting skipped cells). A cell with no populated neighbour in a direction has no relationship in that direction.
 
-**Validates: Requirements 8.1, 8.2**
+**Validates: Requirements 8.1**
 
 **Verified by:** Design invariant. Verified by golden `expected.json` `DOWN`/`RIGHT` edges and `gap` values in the `basic` workbook. No new test.
 
@@ -351,7 +363,7 @@ For any generated sheet layout of populated and empty addresses, the Deriver's `
 
 For any generated sheet layout with a text cell placed at a random distance from a target number/formula cell, the Deriver finds that text cell as the row or column label if and only if the distance is at most 20 cells in that direction, matching a reference linear scan capped at 20.
 
-**Validates: Requirements 8.3, 8.4**
+**Validates: Requirements 8.2, 8.3**
 
 **Verified by:** Design invariant. Verified by golden `expected.json` `LABELLED_BY` edges in the `basic` workbook. No new test.
 
@@ -359,7 +371,7 @@ For any generated sheet layout with a text cell placed at a random distance from
 
 For any generated directed graph of cell-reads-cell edges (including self-loops, multi-node cycles, and acyclic graphs), the Deriver's iterative Tarjan implementation assigns the same grouping into strongly-connected components as a trusted reference SCC computation (implemented independently, e.g. by repeated reachability checks), and completes without throwing on a generated chain of at least 100,000 cells.
 
-**Validates: Requirements 8.5, 8.6, 8.7**
+**Validates: Requirements 8.4, 8.5, 8.6**
 
 **Verified by:** Tested property: `test/core/scc.test.ts` (fast-check, 100 runs, compared against an independent reference SCC), plus the Req 18.4 examples including the fixed 100,000-cell chain. Also exercised by the `cycle` golden workbook.
 
@@ -367,7 +379,7 @@ For any generated directed graph of cell-reads-cell edges (including self-loops,
 
 For any generated DAG of cell dependencies (cycles pre-condensed to single nodes), the Deriver's `level` for each cell equals the length of the longest path from any cell with no formula precedents, computed by an independent reference longest-path algorithm over the same expanded (range-covered) precedent graph.
 
-**Validates: Requirements 8.8**
+**Validates: Requirements 8.7**
 
 **Verified by:** Design invariant. Verified by golden `expected.json` `level` values in the `basic` and `cycle` workbooks. No new test.
 
@@ -389,9 +401,9 @@ For any formula that references the same cell/range target more than once (direc
 
 ### Property 19: GraphBatch construction is deterministic
 
-For any workbook bytes, building the GraphBatch twice from byte-identical input produces deep-equal output, including row order.
+For any workbook bytes and any Import_Metadata, building the GraphBatch twice from byte-identical input with the same metadata produces deep-equal output, including row order.
 
-**Validates: Requirements 9.8**
+**Validates: Requirements 9.8, 9.11**
 
 **Verified by:** Design invariant. Held by construction (no clock, random ids, or unsorted `Map`/`Set` iteration; rows sorted by Stable_Id). Golden comparisons are exact, so any nondeterminism surfaces as a golden failure. No new test.
 
@@ -426,14 +438,15 @@ For any generated array of rows and any array of length N, chunking it for `UNWI
 | Parse | Workbook bytes unreadable (corrupt, wrong format) | `Parser` throws an error naming the file and the underlying cause (Req 4.8); `import.ts` catches it, prints `parse` as the failed stage, does not print counts, exits non-zero, writes no `.rl` file (Req 13.5, 13.8) |
 | Parse/Build | Any construct the Resolver cannot resolve | Never thrown as an error — recorded as `untraceable` with a reason on that cell (Req 6.13); import succeeds, the reason shows up in the printed breakdown |
 | Build | Unexpected internal error (e.g. a defect) | `import.ts` catches it, reports `build` as the failed stage, same non-zero/no-partial-file behavior |
-| Load | Any Relate statement fails mid-batch (schema, node batch, or relationship batch) | `Loader` deletes the entire partial `.rl` output file (all previously committed batches included), reports `load` as the failed stage (Req 12.7, 12.8, 13.5, 13.8); no rollback of individual committed batches is attempted — deleting the file is the recovery |
+| Load | Any Relate statement fails mid-batch (schema, node batch, or relationship batch) | `Loader` deletes the entire partial `.rl` output file (all previously committed batches included), reports `load` as the failed stage (Req 12.7, 13.5, 13.8); no rollback of individual committed batches is attempted — deleting the file is the recovery |
 | Load | Output path already has a file before import starts | `Loader` deletes it first, then writes fresh (Req 12.6) |
 | CLI | Input file missing/unreadable at invocation | `import.ts` prints an error naming the file, exits non-zero, creates no `.rl` (Req 13.7) — this is checked before the Parser is even invoked |
 | CLI | `trace`/`impact` given a cell id not present in the store | Query returns zero rows for a nonexistent id; the command explicitly checks existence first (`MATCH (c:Cell {id:$id}) RETURN c.id` in `trace.cypher`/`impact.cypher`'s own precondition) and prints an error naming the id, non-zero exit (Req 14.3, 15.3) |
 | CLI | `query` given a write statement | Relate itself rejects the write against a read-only connection; `query.ts` surfaces Relate's error text unchanged and exits non-zero, store is unchanged (Req 16.2) |
 | CLI | `query`/`trace`/`impact` given a store path that does not exist | `Database.open` fails; the command prints an error naming the path, exits non-zero, creates no file (Req 16.3) |
 | Runner | `@relate/relate` throws a `RelateError` | `NodeRunner` rethrows a `CellarRunnerError` with `gqlStatus`, `code`, `retryable` copied from the original (Req 10.5); callers (commands) catch this type specifically to format CLI error output |
-| Trace/Impact perf | `ANY SHORTEST` exceeds 1s or is refused on a ~10k-cell workbook | Command falls back to the TypeScript BFS implementation (`bfs-fallback.ts`): one hop per query, `UNWIND $frontier AS id MATCH (:Cell {id:id})<-[:READS|COVERS]-(n) RETURN DISTINCT n.id, labels(n)`, accumulating visited ids and step counts until the frontier is empty (Req 14.5, 15.5) |
+| Trace/Impact perf | The Timing_Check shows `ANY SHORTEST` over 1 s or refused on the ~10k-cell workbook | Decided once, not at run time. `trace` and `impact` switch to the TypeScript BFS implementation (`bfs-fallback.ts`): one hop per query, `UNWIND $frontier AS id MATCH (:Cell {id:id})<-[:READS|COVERS]-(n) RETURN DISTINCT n.id, labels(n)` (reversed direction for trace), accumulating visited ids and step counts until the frontier is empty. The measurement and choice go in `docs/spike-notes.md`. If the Timing_Check passes, `bfs-fallback.ts` is not written (Req 14.5, 15.5) |
+| Parse | A defined name refers to an expression rather than a cell, range or constant | Not an error. The cell gets reason `name-expr` and only a `USES_NAME` edge (Req 6.17) |
 
 ## Testing Strategy
 
@@ -454,7 +467,11 @@ Each property test is tagged with a comment referencing its design property, e.g
 test.prop([arbFormulaWithOffset()], { numRuns: 100 })('r1c1 invariant under copy', ...)
 ```
 
-**Golden-workbook tests** (`test/golden/`): `scripts/make-golden.ts` writes the nine workbooks (`basic`, `cross-sheet`, `names`, `anchors`, `whole-column`, `strings`, `untraceable`, `arrays`, `cycle`) plus their `expected.json` (Req 17.1-17.2). `test/golden/golden.test.ts` builds each into an in-memory `GraphBatch`, loads it into a `Database.open(':memory:')` store, and compares node counts, relationship counts, and the specific edges and properties Requirements 17.4-17.7 call out. This is also where `trace.cypher` and `impact.cypher` are proven correct (Req 11.8) before the CLI trusts them. The golden `expected.json` files are the verification vehicle for the design invariants listed in the Correctness Properties section (parse values, empty cells, consts/fns, neighbours, labels, level, Stable_Ids, dedup, determinism, counts, and loader sanitizing/batching); they therefore include those properties on the `basic` workbook in addition to what Requirements 17.4-17.7 name.
+**Golden-workbook tests** (`test/golden/`): `scripts/make-golden.ts` writes the nine workbooks (`basic`, `cross-sheet`, `names`, `anchors`, `whole-column`, `strings`, `untraceable`, `arrays`, `cycle`) plus their `expected.json` (Req 17.1-17.2). `test/golden/golden.test.ts` builds each into an in-memory `GraphBatch`, loads it into a `Database.open(':memory:')` store, and compares node counts, relationship counts, and the specific edges and properties Requirements 17.4-17.7 call out. This is also where `trace.cypher` and `impact.cypher` are proven correct (Req 11.8) before the CLI trusts them. The golden `expected.json` files are the verification vehicle for the design invariants listed in the Correctness Properties section (parse values, empty cells, consts/fns, neighbours, labels, level, Stable_Ids, dedup, determinism, counts, and loader sanitizing/batching); they therefore include those properties on the `basic` workbook in addition to what Requirements 17.4-17.7 name. The `names` workbook covers a name bound to a cell, one bound to a range and one bound to a constant (Req 17.9). Golden tests pass fixed Import_Metadata and exclude `sha256`, `imported_at` and `cellar_version` from comparison (Req 17.10).
+
+**Order:** `scripts/make-golden.ts` and every `expected.json` are written right after the core types and before the Parser (Req 17.11). The expected counts and edges are worked out by hand from this design, so the parser is built against fixed targets rather than having its output copied into the expectations.
+
+**Known gap:** SheetJS writes each formula separately and does not produce shared formulas, so the golden workbooks do not exercise Requirement 4.4. Shared formulas are checked only by the real workbooks in the Requirement 20 gate.
 
 **Static check:**
 
@@ -462,7 +479,8 @@ test.prop([arbFormulaWithOffset()], { numRuns: 100 })('r1c1 invariant under copy
 
 **Verified without new tests:**
 
-- *CLI timing targets* (Req 13.9, 14.4, 15.4): checked by a manual or scripted `time` run against the ~10k-cell Gate_Workbooks, consistent with Requirement 20's manual gate. They are not automated assertions, since CI timing thresholds are flaky. The BFS fallback trigger (Req 14.5, 15.5) is decided from that same timing run.
+- *CLI timing targets* (Req 13.9, 14.4, 15.4): checked by `scripts/time-check.ts` (the Timing_Check) on a generated ~10k-cell workbook, run as soon as `import`, `trace` and `impact` exist, and again during Requirement 20's manual gate. They are not automated assertions, since CI timing thresholds are flaky. The BFS fallback (Req 14.5, 15.5) is built only if the Timing_Check fails.
+- *Formula sample* (Req 21): `scripts/sample-formulas.ts` is a manual aid for the gate and has no test.
 - *CLI behaviours* (import stages and exit codes, trace/impact missing-id errors, read-only `query`, missing store path, loader ordering and delete-on-failure): verified by running the commands by hand during the Req 20 gate and by the golden tests' use of the Loader. No integration test files are written.
 - *Runner behaviours* (Req 10.3-10.5): verified by `tsc` against the `Runner` interface and by code structure (`readOnly` defaults to `true`; parameters are passed straight to `conn.query`).
 - *Spikes* (Req 2, 3): one-off scripts whose outcome is recorded in `docs/spike-notes.md`, not wrapped in Vitest.
