@@ -20,7 +20,7 @@ Decisions confirmed with the user:
 - **Workbook_Model**: The in-memory model of sheets, populated cells, formulas and defined names.
 - **Tokenizer**: The `core/formula` component that splits a formula into operands, functions, operators, separators and parentheses.
 - **Resolver**: The `core/formula` component that turns the references in a tokenized formula into cell, range and name targets, or into untraceable flags.
-- **Untraceable_Reason**: One of `dynamic`, `3d-ref`, `external`, `table-ref`, `spill`, `broken-ref`.
+- **Untraceable_Reason**: One of `dynamic`, `3d-ref`, `external`, `table-ref`, `spill`, `broken-ref`, `name-expr`. The first six come from the build guide; `name-expr` covers a defined name whose target is an expression rather than a cell, a range or a constant.
 - **R1C1_Form**: A formula written with references relative to its own cell, with absolute parts kept fixed.
 - **Constant_Ignore_List**: The single file listing functions and argument positions whose numeric literals are not recorded as constants, plus the values 0 and 1.
 - **Deriver**: The `core/derive` module. It computes neighbours, labels, strongly connected components and `level`.
@@ -39,6 +39,9 @@ Decisions confirmed with the user:
 - **Parse_Coverage**: The number of formulas with no Untraceable_Reason divided by the number of formulas.
 - **Gate_Workbooks**: Five real workbooks: two authored by the user and three from the Enron sample.
 - **Spike_Notes**: The file `docs/spike-notes.md`.
+- **AI_Use_Log**: The file `docs/ai-use.md`, which records what the agent wrote and what the user changed, per milestone. It becomes the Devpost AI-use statement.
+- **Timing_Check**: The scripted run that times `import`, `trace` and `impact` on a generated workbook of about 10,000 cells.
+- **Import_Metadata**: The Workbook properties that depend on the import run rather than on the workbook bytes: `sha256`, `imported_at` and `cellar_version`.
 
 ## Requirements
 
@@ -50,9 +53,11 @@ Decisions confirmed with the user:
 
 1. THE Repository SHALL contain a TypeScript project in strict mode with Vitest, commander, a `.gitignore`, and the layout `src/core`, `src/cli`, `queries`, `samples`, `stores`, `test` and `docs`.
 2. THE Repository SHALL declare Node 18 or later as the supported runtime in `package.json`.
-3. THE `CLAUDE.md` file SHALL state these rules: Core_Modules import no Node built-ins, Cellar never guesses a reference, Cellar never recalculates formulas, and all Cypher values are passed as parameters.
-4. THE `.gitignore` file SHALL exclude `data/` and `node_modules/`.
+3. THE `CLAUDE.md` file SHALL follow the `CLAUDE.md` template in the build guide's "Working with Claude Code" section, and SHALL state at least these rules: TypeScript strict; Core_Modules import no Node built-ins; every query lives in `queries/` as a `.cypher` file with the header; smells return exactly the columns `smell`, `cell`, `severity`, `evidence`; all Cypher values are passed as parameters; `npm test` passes before every commit; commit after every meaningful change; the Relate rules (one writer per store, read-only opens, WASM cannot open `.rl` and has no `BEGIN`, reachability with `ANY SHORTEST` and an unbounded `+`); never commit API keys or anything under `data/`; Cellar never guesses a reference; Cellar never recalculates formulas; append to the AI_Use_Log after each milestone.
+4. THE `.gitignore` file SHALL exclude `data/`, `node_modules/` and the spike Store `spike.rl`.
 5. WHEN `npm test` is run on a clean checkout, THE Repository SHALL execute the Vitest suite and report its result.
+6. THE Repository SHALL contain a copy of the build guide at `docs/build-guide.md`.
+7. THE Repository SHALL contain the AI_Use_Log, and THE AI_Use_Log SHALL gain an entry at each checkpoint of this spec.
 
 ### Requirement 2: Node spike
 
@@ -65,6 +70,7 @@ Decisions confirmed with the user:
 3. WHEN the writing process exits successfully, THE Node_Spike SHALL reopen the Store with `readOnly: true` from a second process and print a query result.
 4. IF the writing process fails, THEN THE Node_Spike SHALL report the failure and SHALL NOT attempt to reopen the Store.
 5. THE Spike_Notes SHALL record the outcome of the Node spike, including the Relate version and any error text.
+6. BEFORE the Node spike runs, THE developer SHALL install the Relate CLI and save the output of `relate agent-context` to `docs/relate-agent-context.txt`.
 
 ### Requirement 3: WASM spike
 
@@ -128,6 +134,8 @@ Decisions confirmed with the user:
 13. IF a reference cannot be resolved, THEN THE Resolver SHALL record the cell as untraceable with a reason and SHALL NOT create a read to a guessed target.
 14. WHEN a formula points directly at a blank cell, THE Resolver SHALL cause the Graph_Builder to create an `empty` Cell for that address.
 15. THE Resolver SHALL import no Node built-ins.
+16. WHEN a defined name refers to a numeric, text or boolean constant, THE Resolver SHALL record the use of the name and SHALL create no read for it, and the cell SHALL NOT be flagged untraceable for that name.
+17. WHEN a defined name refers to anything other than a single cell, a single range or a constant, THE Resolver SHALL record the use of the name, SHALL create no read for it, and SHALL flag the cell untraceable with reason `name-expr`.
 
 ### Requirement 7: R1C1 form, constants and function names
 
@@ -149,15 +157,14 @@ Decisions confirmed with the user:
 
 #### Acceptance Criteria
 
-1. THE Deriver SHALL compute, for each populated cell, the next populated cell below in the same column with its `gap`, and the next populated cell to the right in the same row with its `gap`.
-2. THE Deriver SHALL set `gap_below` and `gap_right` to a non-negative value for every cell, independent of whether the cell is populated.
-3. THE Deriver SHALL compute for each number or formula cell a row label by scanning left to the first text cell, and a column label by scanning up to the first text cell, at most 20 cells in each direction.
-4. IF no text cell is found within 20 cells in a direction, THEN THE Deriver SHALL record no label for that direction.
-5. THE Deriver SHALL compute strongly connected components with an iterative Tarjan algorithm that uses no recursion.
-6. WHEN a strongly connected component contains more than one cell, or a cell reads itself, THE Deriver SHALL assign the same `scc` id to every cell in the component.
-7. WHEN a long running-total column of at least 100,000 dependent cells is processed, THE Deriver SHALL complete without a stack overflow.
-8. THE Deriver SHALL set `level` for each cell to the longest chain of formulas from any input cell, expanding ranges to their covered cells.
-9. THE Deriver SHALL import no Node built-ins.
+1. THE Deriver SHALL compute, for each populated cell, the next populated cell below in the same column and the next populated cell to the right in the same row, each with a `gap` equal to the number of cells skipped. A cell with no populated cell below or to the right gets no DOWN or RIGHT relationship in that direction.
+2. THE Deriver SHALL compute for each number or formula cell a row label by scanning left to the first text cell, and a column label by scanning up to the first text cell, at most 20 cells in each direction.
+3. IF no text cell is found within 20 cells in a direction, THEN THE Deriver SHALL record no label for that direction.
+4. THE Deriver SHALL compute strongly connected components with an iterative Tarjan algorithm that uses no recursion.
+5. WHEN a strongly connected component contains more than one cell, or a cell reads itself, THE Deriver SHALL assign the same `scc` id to every cell in the component.
+6. WHEN a long running-total column of at least 100,000 dependent cells is processed, THE Deriver SHALL complete without a stack overflow.
+7. THE Deriver SHALL set `level` for each cell to the longest chain of formulas from any input cell, expanding ranges to their covered cells. Cells in one strongly connected component share one `level`.
+8. THE Deriver SHALL import no Node built-ins.
 
 ### Requirement 9: Graph batch
 
@@ -170,11 +177,12 @@ Decisions confirmed with the user:
 3. THE Graph_Builder SHALL assign each node its Stable_Id.
 4. THE Graph_Builder SHALL classify each Cell as `formula`, `input`, `label` or `empty`, and SHALL create `empty` Cells only for addresses that a formula reads directly.
 5. THE Graph_Builder SHALL create one READS relationship per distinct target per formula.
-6. WHEN a formula reads a defined name, THE Graph_Builder SHALL create the USES_NAME relationship and a READS relationship with `via` equal to `name` to the name's target.
+6. WHEN a formula reads a defined name whose target is a cell or a range, THE Graph_Builder SHALL create a USES_NAME relationship to the Name node and a READS relationship with `via` equal to `name` to the name's target Cell or Range, never to the Name node.
 7. THE Graph_Builder SHALL create one shared Range node per distinct range and one COVERS relationship from the Range to each populated cell inside it.
-8. WHEN the same workbook bytes are built twice, THE Graph_Builder SHALL produce identical GraphBatch contents.
+8. WHEN the same workbook bytes and the same Import_Metadata are built twice, THE Graph_Builder SHALL produce identical GraphBatch contents.
 9. THE Graph_Builder SHALL store the counts of cells, formulas and untraceable formulas on the Workbook node.
 10. THE Graph_Builder SHALL import no Node built-ins.
+11. THE Graph_Builder SHALL receive the Import_Metadata from its caller and SHALL NOT compute hashes, read the clock or read the package version itself.
 
 ### Requirement 10: Runner interface and Node implementation
 
@@ -215,9 +223,8 @@ Decisions confirmed with the user:
 4. THE Loader SHALL match every node by id with its label, and SHALL load each relationship type separately per target label so that the id index is used.
 5. THE Loader SHALL remove properties whose value is null before sending rows, and SHALL send only string, number, boolean and list-of-those property values.
 6. WHEN the output path already holds a file, THE Loader SHALL delete it before writing.
-7. IF any load statement fails, THEN THE Loader SHALL delete the partial `.rl` file and report the error.
-8. IF any load statement fails, THEN THE Loader SHALL delete the entire partial `.rl` output file, including every batch committed before the failure, so that no separate rollback of committed batches is required.
-9. WHEN a load completes, THE Loader SHALL log the number of rows loaded and rows per second.
+7. IF any load statement fails, THEN THE Loader SHALL delete the entire partial `.rl` output file, including every batch committed before the failure, and report the error. No separate rollback of committed batches is attempted.
+8. WHEN a load completes, THE Loader SHALL log the number of rows loaded and rows per second.
 
 ### Requirement 13: Import command
 
@@ -246,7 +253,7 @@ Decisions confirmed with the user:
 2. THE Cellar_CLI SHALL print, for each precedent, its id, kind, formula, value, step count, row label and column label.
 3. IF the cell id does not exist in the Store, THEN THE Cellar_CLI SHALL print an error naming the cell id and exit with a non-zero code.
 4. WHEN a trace runs on a workbook of about 10,000 cells, THE Cellar_CLI SHALL return in under 1 second.
-5. IF `ANY SHORTEST` is slower than 1 second or refused on such a workbook, THEN THE Cellar_CLI SHALL use a TypeScript breadth-first search that issues one hop per query, and the design documentation SHALL record this fallback.
+5. IF the Timing_Check shows `ANY SHORTEST` slower than 1 second or refused, THEN THE Cellar_CLI SHALL use a TypeScript breadth-first search that issues one hop per query as its traversal, and the Spike_Notes SHALL record the measurement and the choice. The choice is made once from the Timing_Check, not at run time.
 
 ### Requirement 15: Impact command
 
@@ -258,7 +265,7 @@ Decisions confirmed with the user:
 2. THE Cellar_CLI SHALL mark each dependent that no other cell reads as an output.
 3. IF any given cell id does not exist in the Store, THEN THE Cellar_CLI SHALL print an error naming that id and exit with a non-zero code.
 4. WHEN an impact query runs on a workbook of about 10,000 cells, THE Cellar_CLI SHALL return in under 1 second.
-5. IF `ANY SHORTEST` is slower than 1 second or refused on such a workbook, THEN THE Cellar_CLI SHALL use the same TypeScript breadth-first fallback as Requirement 14, and the design documentation SHALL record it.
+5. IF the Timing_Check shows `ANY SHORTEST` slower than 1 second or refused for impact, THEN THE Cellar_CLI SHALL use the same TypeScript breadth-first search as Requirement 14.5, and the Spike_Notes SHALL record it.
 
 ### Requirement 16: Query command
 
@@ -284,6 +291,9 @@ Decisions confirmed with the user:
 6. THE `cycle` Golden_Workbook SHALL contain two cells that read each other and SHALL expect both to share one `scc` id.
 7. THE `anchors` Golden_Workbook SHALL contain `$A$1`, `A$1` and `$A1` filled down and across and SHALL expect identical R1C1_Form strings for copied cells.
 8. WHEN all nine Golden_Workbook tests pass, THE project SHALL consider the parser milestone (M1) exit met.
+9. THE `names` Golden_Workbook SHALL include a name referring to a cell, a name referring to a range and a name referring to a constant, and SHALL expect READS `via: 'name'` to the cell and range targets, and no READS for the constant.
+10. THE golden comparisons SHALL exclude the Import_Metadata properties.
+11. THE golden generation script and the `expected.json` files SHALL be written before the Parser, so the parser is developed against them.
 
 ### Requirement 18: Unit tests for core algorithms
 
@@ -316,9 +326,20 @@ Decisions confirmed with the user:
 
 1. THE gate SHALL apply to five Gate_Workbooks: two authored by the user and three from the Enron sample.
 2. WHEN a Gate_Workbook is imported, THE user SHALL confirm that the import completes and that the printed counts and Parse_Coverage are plausible.
-3. THE user SHALL select 10 formulas per Gate_Workbook and confirm that each formula's `trace` precedents match the spreadsheet application's Trace Precedents.
+3. THE user SHALL use the formula sample (Requirement 21) to pick 10 formulas per Gate_Workbook and confirm that each formula's precedents match the spreadsheet application's Trace Precedents.
 4. THE user SHALL confirm that `trace` and `impact` answer in under 1 second on each Gate_Workbook.
 5. THE tasks document SHALL list the gate as a manual task assigned to the user.
 6. THE agent SHALL NOT mark the gate task as complete.
 7. IF a Gate_Workbook fails the gate, THEN THE user SHALL record the failing construct in `docs/spike-notes.md` and the project SHALL treat it as untraceable with a reason, or fix the Parser, before the gate is repeated.
 8. IF a Gate_Workbook fails to import, THEN THE gate SHALL treat the failure as a gate failure under the remediation process of criterion 7.
+
+### Requirement 21: Formula sample for manual checking
+
+**User Story:** As the project owner, I want a random sample of formulas with their resolved precedents printed for each store, so that I can check the parser by hand against a spreadsheet application quickly.
+
+#### Acceptance Criteria
+
+1. THE Repository SHALL contain a script `scripts/sample-formulas.ts` that takes a Store path, a sample size (default 10) and a seed.
+2. WHEN the script runs, THE script SHALL open the Store with `readOnly: true` and print, for each sampled formula cell, its id, formula, direct precedents (one hop over READS, with ranges shown as the range id) and any Untraceable_Reasons.
+3. WHEN the script runs twice with the same Store and seed, THE script SHALL print the same sample.
+4. THE script SHALL NOT write to the Store.
