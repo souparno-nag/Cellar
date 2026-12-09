@@ -24,6 +24,8 @@ export interface ParsedCell {
   formula: string | null;
   /** Set on the array formula anchor cell only. */
   arrayRange: Bounds | null;
+  /** Set on non-anchor cells inside an array range: zero-based position of the anchor. */
+  arrayAnchor: { row: number; col: number } | null;
 }
 
 export interface SheetModel {
