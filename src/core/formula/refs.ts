@@ -27,6 +27,8 @@ export interface RangeRef {
   size: number;
   /** True for whole-column / whole-row references clipped to the used range. */
   whole_axis: boolean;
+  /** True only when every part of the address (both corners) had a `$`. */
+  absolute: boolean;
   cross_sheet: boolean;
 }
 
