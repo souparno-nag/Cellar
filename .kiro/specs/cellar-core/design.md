@@ -86,9 +86,8 @@ cellar/
   web/
     spike.ts              # Requirement 3 (WASM spike page, out of scope beyond the spike)
   test/
-    core/                 # tokenizer, resolver, r1c1, derive(SCC) unit + property tests
-    golden/                # golden-workbook comparison tests (Requirement 17)
-    cli/                   # loader + command integration tests against :memory: stores
+    core/                 # tokenizer, resolver, r1c1, scc unit + property tests (Req 18)
+    golden/                # golden-workbook comparison tests (Req 17)
     no-node-imports.test.ts  # Requirement 19.2 static check
   samples/                 # golden workbook .xlsx output (generated, not hand-edited)
   stores/                  # .rl stores for samples (M2 does not require committing demo workbooks)
@@ -112,7 +111,7 @@ export interface Runner {
 
 - Defined in `src/core` (Requirement 10.1) so that query-issuing code (future smells/preflight, and this spec's trace/impact commands) can be written against the interface without depending on `src/cli` or `@relate/relate`.
 - The Node implementation, `NodeRunner` (`src/cli/node-runner.ts`), wraps `@relate/relate`: `Database.open(path, opts).connect()`, exposing `run(cypher, params)` as `conn.query(cypher, params)` wrapped in a `Promise`. It takes the `readOnly` flag in its constructor, defaulting to `true`; `import.ts` is the only caller that constructs it with `readOnly: false` (Requirement 10.3).
-- `NodeRunner.run` never interpolates `params` into `cypher` text (Requirement 10.4) — it passes both straight to `conn.query`, and a unit test asserts the `cypher` string handed to a mocked connection contains no literal values from a representative params object (e.g. a cell id with a quote or backslash), only `$`-prefixed placeholders.
+- `NodeRunner.run` never interpolates `params` into `cypher` text (Requirement 10.4) — it passes both straight to `conn.query`, and this is enforced by construction (the only call is `conn.query(cypher, params)`), by the `CLAUDE.md` rule that all Cypher values are parameters, and by code review. No dedicated test is added.
 - On a thrown `RelateError`, `NodeRunner.run` catches it and rethrows a `CellarRunnerError` carrying `gqlStatus`, `code`, and `retryable` read off the original error (Requirement 10.5).
 
 ### `GraphBatch` type (`src/core/types.ts`)
@@ -239,11 +238,18 @@ Row shapes mirror the guide's Graph model table exactly (Cell: `sheet, a1, row, 
 
 The prework above found many testable acceptance criteria clustering around a smaller set of underlying guarantees (e.g. "resolver never guesses" applies identically to six different untraceable reason codes). The properties below consolidate those clusters per the Property Reflection step, so each property validates a distinct guarantee rather than repeating the same assertion per construct.
 
+Test scope is restricted to golden tests (Req 17), unit tests for the Tokenizer, Resolver, R1C1 form and SCC (Req 18), and the static no-Node-imports check (Req 19.2). Each property therefore carries a **Verified by** line, and falls into one of two groups:
+
+- **Tested properties** (fast-check, in `test/core/`): Properties 2, 3, 4, 5, 6 (resolver half), 7, 8, 10 and 15.
+- **Design invariants** (no new test): Properties 1, 6 (graph half), 9, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21 and 22. These still bind the implementation. They are checked by the golden tests, by `tsc` type-checking, or by manual/scripted timing checks, as stated on each property.
+
 ### Property 1: Cached value is never recomputed
 
 For any parsed cell with any SheetJS-reported type and any cached value (including absent), the Workbook_Model's `value` for that cell is byte-identical to the cached value SheetJS reported, and no arithmetic is ever performed on it.
 
 **Validates: Requirements 4.6, 4.7**
+
+**Verified by:** Design invariant. Verified by golden tests (cached values in `expected.json` for `basic` and `arrays`; a formula cell with no cached value is covered by a golden workbook cell written without a cached value). No new test.
 
 ### Property 2: Tokenizer round-trip and string-literal integrity
 
@@ -251,11 +257,15 @@ For any formula string composed of valid tokens (operands, operators, functions,
 
 **Validates: Requirements 5.1, 5.2, 5.3, 5.4, 5.5, 5.6**
 
+**Verified by:** Tested property: `test/core/tokenizer.test.ts` (fast-check, 100 runs), plus the Req 18.1 examples. Also exercised by the `strings` golden workbook.
+
 ### Property 3: Cell reference resolution matches decoded address and anchors
 
 For any generated cell address string with any combination of `$` on row and column, the Resolver's target `(row, col)` equals the address decoded independently (e.g. via SheetJS's own `decode_cell`), and the resolver's recorded `absolute.row`/`absolute.col` flags are true exactly where that address had a `$` on that part.
 
 **Validates: Requirements 6.1**
+
+**Verified by:** Tested property: `test/core/resolver.test.ts` (fast-check, 100 runs).
 
 ### Property 4: Range bounds, size and clipping are arithmetically correct
 
@@ -263,11 +273,15 @@ For any generated range address `(r0, c0, r1, c1)`, the Resolver's range target 
 
 **Validates: Requirements 6.2, 6.3**
 
+**Verified by:** Tested property: `test/core/resolver.test.ts`. Also exercised by the `whole-column` golden workbook.
+
 ### Property 5: Cross-sheet references resolve on the named sheet regardless of name shape
 
 For any generated sheet name (including names containing spaces, `&`, or an apostrophe) and any cell or range reference qualified with that sheet name, the Resolver targets that sheet and sets `cross_sheet` to true, independent of the sheet name's content.
 
 **Validates: Requirements 6.4**
+
+**Verified by:** Tested property: `test/core/resolver.test.ts`. Also exercised by the `cross-sheet` golden workbook.
 
 ### Property 6: Defined-name reads are equivalent to reading the name's target
 
@@ -275,11 +289,15 @@ For any generated defined name bound to a cell or range target, and any formula 
 
 **Validates: Requirements 6.5, 9.6**
 
+**Verified by:** Resolver half (name resolves to its target) is a tested property in `test/core/resolver.test.ts`. The Graph_Builder half (`USES_NAME`, `REFERS_TO`, `READS {via:'name'}` edges) is a design invariant verified by the `names` golden workbook.
+
 ### Property 7: Union arguments resolve independently, one read per part
 
 For any generated function call whose argument list is a comma-separated union of N independent reference parts, the Resolver produces N reference resolutions, each identical to resolving that part alone outside the union, and the Graph_Builder emits one `READS`/`COVERS` outcome per part.
 
 **Validates: Requirements 6.6**
+
+**Verified by:** Tested property: `test/core/resolver.test.ts`. Graph outcome per part is also checked by the `basic` golden workbook union case.
 
 ### Property 8: Untraceable constructs are classified correctly and never guessed
 
@@ -287,11 +305,15 @@ For any generated formula containing exactly one instance of a construct from `{
 
 **Validates: Requirements 6.7, 6.8, 6.9, 6.10, 6.11, 6.12, 6.13**
 
+**Verified by:** Tested property: `test/core/resolver.test.ts`. Also exercised by the `untraceable` golden workbook (no guessed `READS` edges).
+
 ### Property 9: Formula pointing at a blank cell creates an `empty` Cell node
 
 For any generated formula that directly references an address with no populated cell in the model, the resulting GraphBatch contains exactly one `Cell` node with `kind: 'empty'` at that Stable_Id, with a `READS` edge from the formula's cell to it.
 
 **Validates: Requirements 6.14, 9.4**
+
+**Verified by:** Design invariant. Verified by the `basic` golden workbook (a formula pointing at a blank cell yields one `empty` Cell and its `READS` edge). No new test.
 
 ### Property 10: R1C1 form is invariant under same-shape copying and distinguishes different shapes
 
@@ -299,11 +321,15 @@ For any formula and any row/column offset `(dr, dc)`, rewriting the formula as i
 
 **Validates: Requirements 7.1, 7.2, 7.3**
 
+**Verified by:** Tested property: `test/core/r1c1.test.ts` (fast-check, 100 runs), plus the Req 18.3 examples. Also exercised by the `anchors` golden workbook.
+
 ### Property 11: Constant recording matches the ignore list exactly
 
 For any generated formula containing a numeric literal at a given function-argument position (or no function context at all), that literal appears in the cell's `consts` list if and only if its value is not `0` or `1` and its position is not listed as an excluded count/position argument for its enclosing function in the Constant_Ignore_List.
 
 **Validates: Requirements 7.4, 7.5, 7.6**
+
+**Verified by:** Design invariant. Verified by golden `expected.json` entries for `consts`/`USES_CONST` on the `basic` workbook, and by the single-file ignore list being the only source of exclusions (code review). No new test.
 
 ### Property 12: Function names are recorded uppercased and deduplicated
 
@@ -311,11 +337,15 @@ For any generated formula calling a set of functions in any mixed case, the cell
 
 **Validates: Requirements 7.7**
 
+**Verified by:** Design invariant. Verified by golden `expected.json` entries for `fns` on the `basic` workbook. No new test.
+
 ### Property 13: DOWN/RIGHT neighbours and gaps match a reference linear scan
 
 For any generated sheet layout of populated and empty addresses, the Deriver's `DOWN`/`RIGHT` neighbour and `gap`/`gap_below`/`gap_right` for every cell equal those produced by a straightforward reference scan (walk forward one address at a time until a populated cell is found, counting skipped cells), including for cells with no populated neighbour in that direction.
 
 **Validates: Requirements 8.1, 8.2**
+
+**Verified by:** Design invariant. Verified by golden `expected.json` `DOWN`/`RIGHT` edges and `gap` values in the `basic` workbook. No new test.
 
 ### Property 14: Row/column labels match a capped reference scan
 
@@ -323,11 +353,15 @@ For any generated sheet layout with a text cell placed at a random distance from
 
 **Validates: Requirements 8.3, 8.4**
 
+**Verified by:** Design invariant. Verified by golden `expected.json` `LABELLED_BY` edges in the `basic` workbook. No new test.
+
 ### Property 15: Iterative SCC matches a reference SCC algorithm and never overflows
 
 For any generated directed graph of cell-reads-cell edges (including self-loops, multi-node cycles, and acyclic graphs), the Deriver's iterative Tarjan implementation assigns the same grouping into strongly-connected components as a trusted reference SCC computation (implemented independently, e.g. by repeated reachability checks), and completes without throwing on a generated chain of at least 100,000 cells.
 
 **Validates: Requirements 8.5, 8.6, 8.7**
+
+**Verified by:** Tested property: `test/core/scc.test.ts` (fast-check, 100 runs, compared against an independent reference SCC), plus the Req 18.4 examples including the fixed 100,000-cell chain. Also exercised by the `cycle` golden workbook.
 
 ### Property 16: Level equals longest-path length from an input
 
@@ -335,11 +369,15 @@ For any generated DAG of cell dependencies (cycles pre-condensed to single nodes
 
 **Validates: Requirements 8.8**
 
+**Verified by:** Design invariant. Verified by golden `expected.json` `level` values in the `basic` and `cycle` workbooks. No new test.
+
 ### Property 17: Every GraphBatch id matches its label's Stable_Id format
 
 For any parsed workbook, every node row in the produced GraphBatch has an `id` matching its label's Stable_Id pattern (`Sheet!A1` for Cell, `Sheet!TopLeft:BottomRight` for Range, `name:Name` for Name, `const:Value` for Const, sheet name for Sheet, file base name for Workbook).
 
 **Validates: Requirements 9.3**
+
+**Verified by:** Design invariant. Verified by the id values in every golden `expected.json`, and by `tsc` through the typed id helpers in `types.ts`. No new test.
 
 ### Property 18: READS and Range nodes are deduplicated by target
 
@@ -347,11 +385,15 @@ For any formula that references the same cell/range target more than once (direc
 
 **Validates: Requirements 9.5, 9.7**
 
+**Verified by:** Design invariant. Verified by golden `expected.json` relationship and node counts (`basic`, `whole-column`). No new test.
+
 ### Property 19: GraphBatch construction is deterministic
 
 For any workbook bytes, building the GraphBatch twice from byte-identical input produces deep-equal output, including row order.
 
 **Validates: Requirements 9.8**
+
+**Verified by:** Design invariant. Held by construction (no clock, random ids, or unsorted `Map`/`Set` iteration; rows sorted by Stable_Id). Golden comparisons are exact, so any nondeterminism surfaces as a golden failure. No new test.
 
 ### Property 20: Workbook counts reflect the batch's actual contents
 
@@ -359,17 +401,23 @@ For any built GraphBatch, the `Workbook` node's `cells`, `formulas`, and `untrac
 
 **Validates: Requirements 9.9**
 
+**Verified by:** Design invariant. Verified by the `Workbook` node counts in each golden `expected.json`. No new test.
+
 ### Property 21: Null properties are stripped and types are restricted before load
 
 For any generated property bag containing a mix of `null`, `undefined`-equivalent, string, number, boolean, and array-of-those values, the Loader's row-sanitizing step removes every key whose value is `null`, and passes through every key whose value is a string, number, boolean, or array of those unchanged.
 
 **Validates: Requirements 12.5**
 
+**Verified by:** Design invariant. Verified by `tsc` (row property types are restricted to string, number, boolean, and arrays of those) and by every golden workbook loading into an in-memory Store without a null-value error. No new test.
+
 ### Property 22: Row batching covers all rows, in order, within the size cap
 
 For any generated array of rows and any array of length N, chunking it for `UNWIND $rows` loading produces chunks of at most 2,000 rows each, whose concatenation (in chunk order) equals the original array exactly.
 
 **Validates: Requirements 12.3**
+
+**Verified by:** Design invariant. Verified by golden workbooks loading completely (row counts in `expected.json` match the Store). Batch size is a constant in `loader.ts`. No new test.
 
 ## Error Handling
 
@@ -389,17 +437,14 @@ For any generated array of rows and any array of length N, chunking it for `UNWI
 
 ## Testing Strategy
 
-Per `testing` steering, no tests beyond what this spec's requirements list are added. The scope is: golden-workbook tests (Req 17), the named unit tests for tokenizer/resolver/R1C1/SCC (Req 18), the core-purity static check (Req 19.2), and CLI/loader integration tests implied by Requirements 10–16 (using `Database.open(':memory:')` per steering, never real files).
+Per `testing` steering, the only tests in this spec are: golden-workbook tests (Req 17), unit tests for the Tokenizer, Resolver, R1C1 form and SCC (Req 18), and the static no-Node-imports check (Req 19.2). Nothing else gets a new test: no CLI/loader integration tests, no Graph_Builder or Deriver (neighbours, labels, level) tests, no Loader sanitizing tests, no Runner tests, no Parser tests.
 
-**Unit and property tests** (`test/core/`), using **fast-check** (property-based testing library for TypeScript/JavaScript) at a minimum of 100 runs per property:
+**Unit and property tests** (`test/core/`), using **fast-check** (property-based testing library for TypeScript/JavaScript) at a minimum of 100 runs per property. Each tested property is implemented as a single property-based test:
 
-- `tokenizer.test.ts` — Property 2, plus the explicit Requirement 18.1 examples (one quoted string with `""`, one quoted sheet name with `''`, one error literal, one bracketed external/table reference).
-- `resolver.test.ts` — Properties 3–9, plus one explicit example per reference form named in Requirement 18.2.
-- `r1c1.test.ts` — Property 10, plus the explicit Requirement 18.3 examples (two copied formulas, one differing formula).
-- `consts.test.ts` — Property 11, `fns.test.ts` — Property 12 (small, can live in the same file as resolver tests since they share fixtures).
-- `derive.test.ts` — Properties 13, 14, 16, plus `scc.test.ts` for Property 15 with the explicit Requirement 18.4 examples (self-read, two-cell cycle, acyclic chain, and a generated chain of at least 100,000 cells for the stack-safety example, run once rather than under the generic property loop since it's an expensive fixed scenario).
-- `graph.test.ts` — Properties 17–20.
-- `loader-sanitize.test.ts` — Properties 21–22 (pure functions extracted from `loader.ts`: `stripNulls(row)` and `chunk(rows, size)`), tested directly without touching Relate.
+- `tokenizer.test.ts`: Property 2, plus the explicit Requirement 18.1 examples (one quoted string with `""`, one quoted sheet name with `''`, one error literal, one bracketed external/table reference).
+- `resolver.test.ts`: Properties 3, 4, 5, 6 (resolver half), 7 and 8, plus one explicit example per reference form named in Requirement 18.2.
+- `r1c1.test.ts`: Property 10, plus the explicit Requirement 18.3 examples (two copied formulas, one differing formula).
+- `scc.test.ts`: Property 15, plus the explicit Requirement 18.4 examples (self-read, two-cell cycle, acyclic chain, and a generated chain of at least 100,000 cells for the stack-safety example, run once rather than under the generic property loop since it is an expensive fixed scenario).
 
 Each property test is tagged with a comment referencing its design property, e.g.:
 
@@ -409,18 +454,17 @@ Each property test is tagged with a comment referencing its design property, e.g
 test.prop([arbFormulaWithOffset()], { numRuns: 100 })('r1c1 invariant under copy', ...)
 ```
 
-**Golden-workbook tests** (`test/golden/`): `scripts/make-golden.ts` writes the nine workbooks (`basic`, `cross-sheet`, `names`, `anchors`, `whole-column`, `strings`, `untraceable`, `arrays`, `cycle`) plus their `expected.json` (Req 17.1–17.2). `test/golden/golden.test.ts` builds each into an in-memory `GraphBatch` (and, for `trace.cypher`/`impact.cypher`, loads it into a `Database.open(':memory:')` store) and compares node counts, relationship counts, and the specific edges/assertions Requirement 17.4–17.7 calls out. This is also where `trace.cypher` and `impact.cypher` are proven correct (Req 11.8) before being trusted by the CLI.
+**Golden-workbook tests** (`test/golden/`): `scripts/make-golden.ts` writes the nine workbooks (`basic`, `cross-sheet`, `names`, `anchors`, `whole-column`, `strings`, `untraceable`, `arrays`, `cycle`) plus their `expected.json` (Req 17.1-17.2). `test/golden/golden.test.ts` builds each into an in-memory `GraphBatch`, loads it into a `Database.open(':memory:')` store, and compares node counts, relationship counts, and the specific edges and properties Requirements 17.4-17.7 call out. This is also where `trace.cypher` and `impact.cypher` are proven correct (Req 11.8) before the CLI trusts them. The golden `expected.json` files are the verification vehicle for the design invariants listed in the Correctness Properties section (parse values, empty cells, consts/fns, neighbours, labels, level, Stable_Ids, dedup, determinism, counts, and loader sanitizing/batching); they therefore include those properties on the `basic` workbook in addition to what Requirements 17.4-17.7 name.
 
-**CLI/loader integration tests** (`test/cli/`), against `Database.open(':memory:')`, never real `.rl` files:
+**Static check:**
 
-- `loader.test.ts` — schema-before-rows and nodes-before-relationships ordering, commit-per-batch (observed via a counting mock Runner), delete-on-failure given one induced mid-batch failure, overwrite-existing-path behavior (Req 12.1, 12.2, 12.6, 12.7, 12.8).
-- `import.test.ts` — one success case (counts/coverage printed), one parse-failure case, one build-failure case (stage naming, no partial file, non-zero exit), the `-o` vs default-path behavior (Req 13.1–13.5, 13.7, 13.8).
-- `trace.test.ts` / `impact.test.ts` — one success case each against a golden store, one nonexistent-cell-id case each (Req 14.1–14.3, 15.1–15.3); the under-1-second timing check (14.4/15.4) and the BFS-fallback trigger (14.5/15.5) are noted as manual/perf checks against the ~10k-cell Gate_Workbooks, consistent with Requirement 20's manual gate — not re-asserted as an automated timing test, since CI timing thresholds are flaky and out of this spec's test scope.
-- `query.test.ts` — passthrough read, rejected write, missing-store-path case (Req 16.1–16.3).
-- `node-runner.test.ts` — params-not-interpolated check (Req 10.4) and `RelateError` field surfacing (Req 10.5), both example-based against a mocked connection.
+- `test/no-node-imports.test.ts`: walks `src/core` and fails if any file imports a Node built-in or `@relate/*` (Req 19.1-19.2). Requirement 19.5: extension points are verified by `tsc`, not by a separate test.
 
-**Static checks:**
+**Verified without new tests:**
 
-- `test/no-node-imports.test.ts` — walks `src/core` and fails if any file imports a Node built-in or `@relate/*` (Req 19.1–19.2). Requirement 19.5 — extension points verified by `tsc`, not a separate test.
+- *CLI timing targets* (Req 13.9, 14.4, 15.4): checked by a manual or scripted `time` run against the ~10k-cell Gate_Workbooks, consistent with Requirement 20's manual gate. They are not automated assertions, since CI timing thresholds are flaky. The BFS fallback trigger (Req 14.5, 15.5) is decided from that same timing run.
+- *CLI behaviours* (import stages and exit codes, trace/impact missing-id errors, read-only `query`, missing store path, loader ordering and delete-on-failure): verified by running the commands by hand during the Req 20 gate and by the golden tests' use of the Loader. No integration test files are written.
+- *Runner behaviours* (Req 10.3-10.5): verified by `tsc` against the `Runner` interface and by code structure (`readOnly` defaults to `true`; parameters are passed straight to `conn.query`).
+- *Spikes* (Req 2, 3): one-off scripts whose outcome is recorded in `docs/spike-notes.md`, not wrapped in Vitest.
 
-**Not tested by this spec** (per scope guard): smells, preflight, MCP tools, the browser worker/page beyond the WASM spike script itself, evaluation/injection, Enron corpus stats, README/video. The WASM spike (Req 3) and Node spike (Req 2) are one-off scripts whose outcome is recorded in `docs/spike-notes.md`, not wrapped in Vitest. Requirement 20's manual gate on five real workbooks is explicitly a user task; the agent does not mark it complete and does not attempt to automate it.
+**Not tested by this spec** (per scope guard): smells, preflight, MCP tools, the browser worker/page beyond the WASM spike script itself, evaluation/injection, Enron corpus stats, README/video. Requirement 20's manual gate on five real workbooks is explicitly a user task; the agent does not mark it complete and does not attempt to automate it.
