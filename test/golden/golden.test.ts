@@ -129,4 +129,7 @@ describe('golden workbooks', () => {
   it('anchors', () => runGolden('anchors'));
   it('whole-column', () => runGolden('whole-column'));
   it('strings', () => runGolden('strings'));
+  it('untraceable', () => runGolden('untraceable'));
+  it('arrays', () => runGolden('arrays'));
+  it('cycle', () => runGolden('cycle'));
 });
