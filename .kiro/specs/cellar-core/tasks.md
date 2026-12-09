@@ -34,8 +34,10 @@ Conventions that apply to every task:
   - [ ] 2.1 Install Relate and save its agent context
     - Install the Relate CLI with `curl -sSfL https://relatedb.ai/install.sh | bash` and confirm `relate --version`
     - Save the output of `relate agent-context` to `docs/relate-agent-context.txt`
+    - Download `client-javascript.md`, `client-wasm.md` and `agent-safety.md` from `https://relatedb.ai/skills/relate/references/` into `docs/relate/`
+    - Add `docs/relate/README.md` noting the source URL, the fetch date and the `relate --version` they match
     - Commit the work
-    - _Requirements: 2.6_
+    - _Requirements: 2.6, 2.7_
 
   - [ ] 2.2 Node spike
     - Add `scripts/spike-node.ts`: in one process create three Cell nodes and two READS relationships in `spike.rl`, run an `ANY SHORTEST` query with an unbounded `+` quantifier over READS and print the reached ids, then exit

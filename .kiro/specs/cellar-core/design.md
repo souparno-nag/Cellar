@@ -98,6 +98,7 @@ cellar/
     build-guide.md         # Requirement 1.6 (copy of the master build guide)
     ai-use.md              # Requirement 1.7 (AI-use log, one entry per checkpoint)
     relate-agent-context.txt  # Requirement 2.6 (output of `relate agent-context`)
+    relate/                # Requirement 2.7 (Relate skill references: client-javascript, client-wasm, agent-safety)
   CLAUDE.md                # Requirement 1.3 (guide's template plus the commit rule)
 ```
 

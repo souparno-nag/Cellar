@@ -71,6 +71,7 @@ Decisions confirmed with the user:
 4. IF the writing process fails, THEN THE Node_Spike SHALL report the failure and SHALL NOT attempt to reopen the Store.
 5. THE Spike_Notes SHALL record the outcome of the Node spike, including the Relate version and any error text.
 6. BEFORE the Node spike runs, THE developer SHALL install the Relate CLI and save the output of `relate agent-context` to `docs/relate-agent-context.txt`.
+7. BEFORE the Node spike runs, THE developer SHALL save the Relate skill reference files `client-javascript.md`, `client-wasm.md` and `agent-safety.md` from `https://relatedb.ai/skills/relate/references/` into `docs/relate/`, and record the Relate version they were fetched for.
 
 ### Requirement 3: WASM spike
 
