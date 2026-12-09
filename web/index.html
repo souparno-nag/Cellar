@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cellar WASM spike</title>
+<pre id="out">running...</pre>
+<script type="module">
+  const out = document.getElementById('out');
+  const w = new Worker('./dist/spike.js', { type: 'module' });
+  w.onmessage = (e) => { out.textContent = 'RESULT ' + JSON.stringify(e.data); console.log('RESULT ' + JSON.stringify(e.data)); };
+  w.onerror = (e) => { console.log('RESULT ' + JSON.stringify({ ok: false, error: e.message })); };
+  w.postMessage({ wasmUrl: new URL('./dist/relate_bg.wasm', location.href).href });
+</script>
