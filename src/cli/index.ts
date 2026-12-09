@@ -1,0 +1,28 @@
+#!/usr/bin/env node
+import { Command } from 'commander';
+import { formatSummary, ImportError, runImport } from './import.js';
+
+const program = new Command();
+program.name('cellar').description('Turn a spreadsheet into a graph you can trace and query.');
+
+program
+  .command('import <file>')
+  .description('Import an .xlsx or .xls workbook into one .rl store')
+  .option('-o, --output <path>', 'output store path (default: stores/<base name>.rl)')
+  .action(async (file: string, opts: { output?: string }) => {
+    try {
+      const summary = await runImport(file, opts.output);
+      console.log(formatSummary(summary));
+      // The Relate client has no close method; exit explicitly to release the store.
+      process.exit(0);
+    } catch (e) {
+      if (e instanceof ImportError) {
+        console.error(e.stage === 'input' ? `Error: ${e.message}` : `Import failed at stage "${e.stage}": ${e.message}`);
+      } else {
+        console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      process.exit(1);
+    }
+  });
+
+await program.parseAsync(process.argv);

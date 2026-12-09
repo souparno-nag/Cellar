@@ -8,6 +8,9 @@
   "engines": {
     "node": ">=18"
   },
+  "bin": {
+    "cellar": "dist/cli/index.js"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "vitest run"
