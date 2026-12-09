@@ -2,6 +2,7 @@
 import { Command } from 'commander';
 import { formatSummary, ImportError, runImport } from './import.js';
 import { formatImpact, runImpact } from './impact.js';
+import { formatQuery, runQuery } from './query.js';
 import { formatTrace, runTrace } from './trace.js';
 
 const program = new Command();
@@ -48,6 +49,20 @@ program
     try {
       const rows = await runImpact(store, cellIds);
       console.log(formatImpact(rows));
+      process.exit(0);
+    } catch (e) {
+      console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);
+      process.exit(1);
+    }
+  });
+
+program
+  .command('query <store> <cypher>')
+  .description('Run a read-only Cypher statement against a store')
+  .action(async (store: string, cypher: string) => {
+    try {
+      const rows = await runQuery(store, cypher);
+      console.log(formatQuery(rows));
       process.exit(0);
     } catch (e) {
       console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);
