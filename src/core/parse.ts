@@ -72,6 +72,10 @@ export function parseWorkbook(bytes: Uint8Array | ArrayBuffer, fileName: string)
   let wb: XLSX.WorkBook;
   try {
     const input = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    // SheetJS silently falls back to CSV for unknown bytes; only accept xlsx (ZIP) or xls (OLE2).
+    const zip = input[0] === 0x50 && input[1] === 0x4b;
+    const ole = input[0] === 0xd0 && input[1] === 0xcf && input[2] === 0x11 && input[3] === 0xe0;
+    if (!zip && !ole) throw new Error('not an .xlsx or .xls file (unrecognized signature)');
     wb = XLSX.read(input, { type: 'array', cellFormula: true, cellDates: false });
   } catch (err) {
     const cause = err instanceof Error ? err.message : String(err);
