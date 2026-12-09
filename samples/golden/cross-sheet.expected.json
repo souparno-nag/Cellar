@@ -1,0 +1,39 @@
+{
+  "workbook": "cross-sheet.xlsx",
+  "workbookProps": { "sheets": 4, "cells": 7, "formulas": 3, "untraceable": 0 },
+  "nodes": { "Sheet": 4, "Cell": 7, "Range": 1, "Name": 0, "Const": 0 },
+  "relationships": {
+    "HAS_SHEET": 4, "HAS_CELL": 7, "READS": 5, "COVERS": 2, "USES_NAME": 0, "REFERS_TO": 0,
+    "DOWN": 3, "RIGHT": 0, "LABELLED_BY": 0, "USES_CONST": 0
+  },
+  "cells": [
+    { "id": "Summary!A1", "props": { "kind": "formula", "formula": "'P&L 2001'!A1+'Bob''s Sheet'!A1", "value": 8, "level": 1, "untraceable": false } },
+    { "id": "Summary!A2", "props": { "kind": "formula", "formula": "SUM('P&L 2001'!A1:A2)", "value": 12, "level": 1 } },
+    { "id": "Summary!A3", "props": { "kind": "formula", "formula": "Inputs!A1*A1", "value": 16, "level": 2 } },
+    { "id": "P&L 2001!A2", "props": { "kind": "input", "value": 7 } },
+    { "id": "Bob's Sheet!A1", "props": { "kind": "input", "value": 3, "sheet": "Bob's Sheet", "a1": "A1" } }
+  ],
+  "nodeProps": [
+    { "label": "Sheet", "id": "Inputs", "props": { "idx": 0 } },
+    { "label": "Sheet", "id": "P&L 2001", "props": { "idx": 1 } },
+    { "label": "Sheet", "id": "Bob's Sheet", "props": { "idx": 2 } },
+    { "label": "Sheet", "id": "Summary", "props": { "idx": 3 } },
+    { "label": "Range", "id": "P&L 2001!A1:A2", "props": { "sheet": "P&L 2001", "rows": 2, "cols": 1, "size": 2, "whole_axis": false } }
+  ],
+  "edges": [
+    { "type": "READS", "from": "Summary!A1", "to": "P&L 2001!A1", "props": { "via": "direct", "cross_sheet": true } },
+    { "type": "READS", "from": "Summary!A1", "to": "Bob's Sheet!A1", "props": { "via": "direct", "cross_sheet": true } },
+    { "type": "READS", "from": "Summary!A2", "to": "P&L 2001!A1:A2", "props": { "via": "range", "cross_sheet": true } },
+    { "type": "READS", "from": "Summary!A3", "to": "Inputs!A1", "props": { "via": "direct", "cross_sheet": true } },
+    { "type": "READS", "from": "Summary!A3", "to": "Summary!A1", "props": { "via": "direct", "cross_sheet": false } },
+    { "type": "COVERS", "from": "P&L 2001!A1:A2", "to": "P&L 2001!A1" },
+    { "type": "COVERS", "from": "P&L 2001!A1:A2", "to": "P&L 2001!A2" },
+    { "type": "DOWN", "from": "P&L 2001!A1", "to": "P&L 2001!A2", "props": { "gap": 0 } },
+    { "type": "DOWN", "from": "Summary!A1", "to": "Summary!A2", "props": { "gap": 0 } },
+    { "type": "DOWN", "from": "Summary!A2", "to": "Summary!A3", "props": { "gap": 0 } }
+  ],
+  "absentEdges": [
+    { "type": "READS", "from": "Summary!A1", "to": "Summary!A1" },
+    { "type": "READS", "from": "Summary!A3", "to": "P&L 2001!A1" }
+  ]
+}

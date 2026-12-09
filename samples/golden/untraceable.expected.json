@@ -1,0 +1,25 @@
+{
+  "workbook": "untraceable.xlsx",
+  "workbookProps": { "sheets": 1, "cells": 6, "formulas": 4, "untraceable": 4 },
+  "nodes": { "Sheet": 1, "Cell": 6, "Range": 0, "Name": 0, "Const": 0 },
+  "relationships": {
+    "HAS_SHEET": 1, "HAS_CELL": 6, "READS": 1, "COVERS": 0, "USES_NAME": 0, "REFERS_TO": 0,
+    "DOWN": 4, "RIGHT": 2, "LABELLED_BY": 0, "USES_CONST": 0
+  },
+  "cells": [
+    { "id": "Sheet1!B1", "props": { "kind": "formula", "formula": "INDIRECT(\"A1\")", "untraceable": true, "reasons": ["dynamic"], "fns": ["INDIRECT"] } },
+    { "id": "Sheet1!B2", "props": { "kind": "formula", "formula": "OFFSET(A1,1,0)", "untraceable": true, "reasons": ["dynamic"], "fns": ["OFFSET"], "consts": [] } },
+    { "id": "Sheet1!B3", "props": { "kind": "formula", "formula": "[1]Sheet1!A1", "untraceable": true, "reasons": ["external"] } },
+    { "id": "Sheet1!B4", "props": { "kind": "formula", "formula": "SUM(Sales[Amount])", "untraceable": true, "reasons": ["table-ref"], "fns": ["SUM"] } },
+    { "id": "Sheet1!A1", "props": { "kind": "input", "untraceable": false, "reasons": [] } }
+  ],
+  "edges": [
+    { "type": "READS", "from": "Sheet1!B2", "to": "Sheet1!A1", "props": { "via": "direct" } }
+  ],
+  "absentEdges": [
+    { "type": "READS", "from": "Sheet1!B1", "to": "Sheet1!A1" },
+    { "type": "READS", "from": "Sheet1!B2", "to": "Sheet1!A2" },
+    { "type": "READS", "from": "Sheet1!B3", "to": "Sheet1!A1" },
+    { "type": "READS", "from": "Sheet1!B4", "to": "Sheet1!A1" }
+  ]
+}

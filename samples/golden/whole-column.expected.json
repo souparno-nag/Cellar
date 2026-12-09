@@ -1,0 +1,33 @@
+{
+  "workbook": "whole-column.xlsx",
+  "workbookProps": { "sheets": 1, "cells": 6, "formulas": 2, "untraceable": 0 },
+  "nodes": { "Sheet": 1, "Cell": 6, "Range": 2, "Name": 0, "Const": 0 },
+  "relationships": {
+    "HAS_SHEET": 1, "HAS_CELL": 6, "READS": 2, "COVERS": 5, "USES_NAME": 0, "REFERS_TO": 0,
+    "DOWN": 4, "RIGHT": 2, "LABELLED_BY": 4, "USES_CONST": 0
+  },
+  "cells": [
+    { "id": "Sheet1!E1", "props": { "kind": "formula", "formula": "SUM(C:C)", "value": 60, "level": 1, "untraceable": false } },
+    { "id": "Sheet1!E2", "props": { "kind": "formula", "formula": "SUM(3:3)", "value": 20, "level": 1, "untraceable": false } }
+  ],
+  "nodeProps": [
+    { "label": "Sheet", "id": "Sheet1", "props": { "used_range": "C1:E4" } },
+    { "label": "Range", "id": "Sheet1!C1:C4", "props": { "r0": 0, "c0": 2, "r1": 3, "c1": 2, "rows": 4, "cols": 1, "size": 4, "whole_axis": true } },
+    { "label": "Range", "id": "Sheet1!C3:E3", "props": { "r0": 2, "c0": 2, "r1": 2, "c1": 4, "rows": 1, "cols": 3, "size": 3, "whole_axis": true } }
+  ],
+  "edges": [
+    { "type": "READS", "from": "Sheet1!E1", "to": "Sheet1!C1:C4", "props": { "via": "range", "cross_sheet": false } },
+    { "type": "READS", "from": "Sheet1!E2", "to": "Sheet1!C3:E3", "props": { "via": "range", "cross_sheet": false } },
+    { "type": "COVERS", "from": "Sheet1!C1:C4", "to": "Sheet1!C1" },
+    { "type": "COVERS", "from": "Sheet1!C1:C4", "to": "Sheet1!C4" },
+    { "type": "COVERS", "from": "Sheet1!C3:E3", "to": "Sheet1!C3" },
+    { "type": "DOWN", "from": "Sheet1!E1", "to": "Sheet1!E2", "props": { "gap": 0 } },
+    { "type": "RIGHT", "from": "Sheet1!C1", "to": "Sheet1!E1", "props": { "gap": 1 } },
+    { "type": "LABELLED_BY", "from": "Sheet1!C4", "to": "Sheet1!C1", "props": { "axis": "col", "distance": 3 } },
+    { "type": "LABELLED_BY", "from": "Sheet1!E1", "to": "Sheet1!C1", "props": { "axis": "row", "distance": 2 } }
+  ],
+  "absentEdges": [
+    { "type": "COVERS", "from": "Sheet1!C3:E3", "to": "Sheet1!E3" },
+    { "type": "READS", "from": "Sheet1!E1", "to": "Sheet1!E1" }
+  ]
+}

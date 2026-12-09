@@ -1,0 +1,26 @@
+{
+  "workbook": "cycle.xlsx",
+  "workbookProps": { "sheets": 1, "cells": 3, "formulas": 2, "untraceable": 0 },
+  "nodes": { "Sheet": 1, "Cell": 3, "Range": 0, "Name": 0, "Const": 1 },
+  "relationships": {
+    "HAS_SHEET": 1, "HAS_CELL": 3, "READS": 3, "COVERS": 0, "USES_NAME": 0, "REFERS_TO": 0,
+    "DOWN": 0, "RIGHT": 2, "LABELLED_BY": 0, "USES_CONST": 1
+  },
+  "cells": [
+    { "id": "Sheet1!A1", "props": { "kind": "input", "value": 5, "scc": null } },
+    { "id": "Sheet1!B1", "props": { "kind": "formula", "formula": "C1+A1", "level": 1, "untraceable": false } },
+    { "id": "Sheet1!C1", "props": { "kind": "formula", "formula": "B1*2", "level": 1, "consts": [2], "untraceable": false } }
+  ],
+  "sameScc": [["Sheet1!B1", "Sheet1!C1"]],
+  "edges": [
+    { "type": "READS", "from": "Sheet1!B1", "to": "Sheet1!C1", "props": { "via": "direct" } },
+    { "type": "READS", "from": "Sheet1!B1", "to": "Sheet1!A1", "props": { "via": "direct" } },
+    { "type": "READS", "from": "Sheet1!C1", "to": "Sheet1!B1", "props": { "via": "direct" } },
+    { "type": "RIGHT", "from": "Sheet1!A1", "to": "Sheet1!B1", "props": { "gap": 0 } },
+    { "type": "RIGHT", "from": "Sheet1!B1", "to": "Sheet1!C1", "props": { "gap": 0 } },
+    { "type": "USES_CONST", "from": "Sheet1!C1", "to": "const:2", "props": { "count": 1 } }
+  ],
+  "absentEdges": [
+    { "type": "READS", "from": "Sheet1!A1", "to": "Sheet1!B1" }
+  ]
+}

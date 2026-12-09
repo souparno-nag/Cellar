@@ -1,0 +1,40 @@
+{
+  "workbook": "names.xlsx",
+  "workbookProps": { "sheets": 2, "cells": 11, "formulas": 3, "untraceable": 0 },
+  "nodes": { "Sheet": 2, "Cell": 11, "Range": 1, "Name": 3, "Const": 0 },
+  "relationships": {
+    "HAS_SHEET": 2, "HAS_CELL": 11, "READS": 4, "COVERS": 3, "USES_NAME": 3, "REFERS_TO": 2,
+    "DOWN": 8, "RIGHT": 4, "LABELLED_BY": 4, "USES_CONST": 0
+  },
+  "cells": [
+    { "id": "Calc!A1", "props": { "kind": "formula", "formula": "SUM(Prices)", "value": 60, "fns": ["SUM"], "level": 1, "untraceable": false, "reasons": [] } },
+    { "id": "Calc!A2", "props": { "kind": "formula", "formula": "A1*TaxRate", "value": 12, "level": 2, "untraceable": false, "reasons": [] } },
+    { "id": "Calc!A3", "props": { "kind": "formula", "formula": "A1*Rate18", "value": 10.8, "level": 2, "untraceable": false, "reasons": [] } }
+  ],
+  "nodeProps": [
+    { "label": "Name", "id": "name:TaxRate", "props": { "name": "TaxRate", "refers_to": "Inputs!$B$1" } },
+    { "label": "Name", "id": "name:Prices", "props": { "name": "Prices", "refers_to": "Inputs!$B$2:$B$4" } },
+    { "label": "Name", "id": "name:Rate18", "props": { "name": "Rate18", "refers_to": "0.18" } },
+    { "label": "Range", "id": "Inputs!B2:B4", "props": { "rows": 3, "cols": 1, "size": 3, "whole_axis": false } }
+  ],
+  "edges": [
+    { "type": "USES_NAME", "from": "Calc!A1", "to": "name:Prices" },
+    { "type": "USES_NAME", "from": "Calc!A2", "to": "name:TaxRate" },
+    { "type": "USES_NAME", "from": "Calc!A3", "to": "name:Rate18" },
+    { "type": "REFERS_TO", "from": "name:TaxRate", "to": "Inputs!B1" },
+    { "type": "REFERS_TO", "from": "name:Prices", "to": "Inputs!B2:B4" },
+    { "type": "READS", "from": "Calc!A1", "to": "Inputs!B2:B4", "props": { "via": "name", "cross_sheet": true } },
+    { "type": "READS", "from": "Calc!A2", "to": "Inputs!B1", "props": { "via": "name", "cross_sheet": true } },
+    { "type": "READS", "from": "Calc!A2", "to": "Calc!A1", "props": { "via": "direct", "cross_sheet": false } },
+    { "type": "READS", "from": "Calc!A3", "to": "Calc!A1", "props": { "via": "direct", "cross_sheet": false } },
+    { "type": "COVERS", "from": "Inputs!B2:B4", "to": "Inputs!B2" },
+    { "type": "COVERS", "from": "Inputs!B2:B4", "to": "Inputs!B3" },
+    { "type": "COVERS", "from": "Inputs!B2:B4", "to": "Inputs!B4" }
+  ],
+  "absentEdges": [
+    { "type": "READS", "from": "Calc!A1", "to": "name:Prices" },
+    { "type": "READS", "from": "Calc!A2", "to": "name:TaxRate" },
+    { "type": "READS", "from": "Calc!A3", "to": "name:Rate18" },
+    { "type": "REFERS_TO", "from": "name:Rate18", "to": "Inputs!B1" }
+  ]
+}

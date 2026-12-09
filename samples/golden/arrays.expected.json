@@ -1,0 +1,35 @@
+{
+  "workbook": "arrays.xlsx",
+  "workbookProps": { "sheets": 1, "cells": 7, "formulas": 2, "untraceable": 0 },
+  "nodes": { "Sheet": 1, "Cell": 7, "Range": 1, "Name": 0, "Const": 1 },
+  "relationships": {
+    "HAS_SHEET": 1, "HAS_CELL": 7, "READS": 4, "COVERS": 3, "USES_NAME": 0, "REFERS_TO": 0,
+    "DOWN": 4, "RIGHT": 4, "LABELLED_BY": 0, "USES_CONST": 2
+  },
+  "cells": [
+    { "id": "Sheet1!C1", "props": { "kind": "formula", "formula": "SUM(A1:A3*2)", "value": 120, "fns": ["SUM"], "consts": [2], "level": 1, "untraceable": false } },
+    { "id": "Sheet1!E1", "props": { "kind": "formula", "formula": "A1:A3*2", "value": 20, "consts": [2], "level": 1, "untraceable": false } },
+    { "id": "Sheet1!E2", "props": { "kind": "input", "value": 40, "formula": null } },
+    { "id": "Sheet1!E3", "props": { "kind": "input", "value": 60, "formula": null } }
+  ],
+  "nodeProps": [
+    { "label": "Range", "id": "Sheet1!A1:A3", "props": { "rows": 3, "cols": 1, "size": 3, "whole_axis": false } },
+    { "label": "Const", "id": "const:2", "props": { "value": 2, "uses": 2 } }
+  ],
+  "edges": [
+    { "type": "READS", "from": "Sheet1!C1", "to": "Sheet1!A1:A3", "props": { "via": "range" } },
+    { "type": "READS", "from": "Sheet1!E1", "to": "Sheet1!A1:A3", "props": { "via": "range" } },
+    { "type": "READS", "from": "Sheet1!E2", "to": "Sheet1!E1", "props": { "via": "direct", "absolute": false, "cross_sheet": false } },
+    { "type": "READS", "from": "Sheet1!E3", "to": "Sheet1!E1", "props": { "via": "direct", "absolute": false, "cross_sheet": false } },
+    { "type": "COVERS", "from": "Sheet1!A1:A3", "to": "Sheet1!A2" },
+    { "type": "USES_CONST", "from": "Sheet1!C1", "to": "const:2", "props": { "count": 1 } },
+    { "type": "USES_CONST", "from": "Sheet1!E1", "to": "const:2", "props": { "count": 1 } },
+    { "type": "DOWN", "from": "Sheet1!E1", "to": "Sheet1!E2", "props": { "gap": 0 } },
+    { "type": "RIGHT", "from": "Sheet1!A2", "to": "Sheet1!E2", "props": { "gap": 3 } },
+    { "type": "RIGHT", "from": "Sheet1!A1", "to": "Sheet1!C1", "props": { "gap": 1 } }
+  ],
+  "absentEdges": [
+    { "type": "READS", "from": "Sheet1!E1", "to": "Sheet1!E2" },
+    { "type": "READS", "from": "Sheet1!E3", "to": "Sheet1!E2" }
+  ]
+}

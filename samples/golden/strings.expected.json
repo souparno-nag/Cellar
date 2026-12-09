@@ -1,0 +1,24 @@
+{
+  "workbook": "strings.xlsx",
+  "workbookProps": { "sheets": 1, "cells": 5, "formulas": 4, "untraceable": 0 },
+  "nodes": { "Sheet": 1, "Cell": 5, "Range": 0, "Name": 0, "Const": 0 },
+  "relationships": {
+    "HAS_SHEET": 1, "HAS_CELL": 5, "READS": 1, "COVERS": 0, "USES_NAME": 0, "REFERS_TO": 0,
+    "DOWN": 3, "RIGHT": 1, "LABELLED_BY": 0, "USES_CONST": 0
+  },
+  "cells": [
+    { "id": "Sheet1!B1", "props": { "kind": "formula", "formula": "\"a,b\"&A1", "value": "a,b5", "vtype": "s", "r1c1": "\"a,b\"&RC[-1]", "consts": [], "untraceable": false } },
+    { "id": "Sheet1!B2", "props": { "kind": "formula", "formula": "\"Total:\"", "value": "Total:", "vtype": "s", "untraceable": false } },
+    { "id": "Sheet1!B3", "props": { "kind": "formula", "formula": "\"Sum of B1:B2\"", "value": "Sum of B1:B2", "untraceable": false } },
+    { "id": "Sheet1!B4", "props": { "kind": "formula", "formula": "\"say \"\"A1\"\" now\"", "value": "say \"A1\" now", "untraceable": false } }
+  ],
+  "edges": [
+    { "type": "READS", "from": "Sheet1!B1", "to": "Sheet1!A1", "props": { "via": "direct", "absolute": false, "cross_sheet": false } }
+  ],
+  "absentEdges": [
+    { "type": "READS", "from": "Sheet1!B2", "to": "Sheet1!A1" },
+    { "type": "READS", "from": "Sheet1!B3", "to": "Sheet1!B1" },
+    { "type": "READS", "from": "Sheet1!B3", "to": "Sheet1!B2" },
+    { "type": "READS", "from": "Sheet1!B4", "to": "Sheet1!A1" }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "workbook": "basic.xlsx",
+  "workbookProps": { "sheets": 1, "cells": 21, "formulas": 6, "untraceable": 0 },
+  "nodes": { "Sheet": 1, "Cell": 21, "Range": 2, "Name": 0, "Const": 2 },
+  "relationships": {
+    "HAS_SHEET": 1, "HAS_CELL": 21, "READS": 7, "COVERS": 5, "USES_NAME": 0, "REFERS_TO": 0,
+    "DOWN": 18, "RIGHT": 10, "LABELLED_BY": 18, "USES_CONST": 2
+  },
+  "cells": [
+    { "id": "Sheet1!A2", "props": { "kind": "label", "text": "Revenue", "vtype": "s", "formula": null } },
+    { "id": "Sheet1!B2", "props": { "kind": "input", "value": 100, "vtype": "n", "formula": null } },
+    { "id": "Sheet1!B5", "props": { "kind": "formula", "formula": "SUM(B2:B4)", "value": 175, "r1c1": "SUM(R[-3]C:R[-1]C)", "fns": ["SUM"], "consts": [], "level": 1, "untraceable": false, "reasons": [] } },
+    { "id": "Sheet1!B6", "props": { "kind": "formula", "formula": "B5*0.35", "value": 61.25, "r1c1": "R[-1]C*0.35", "fns": [], "consts": [0.35], "level": 2 } },
+    { "id": "Sheet1!B7", "props": { "kind": "formula", "formula": "sum(B2:B3,B4)", "value": 175, "r1c1": "SUM(R[-5]C:R[-4]C,R[-3]C)", "fns": ["SUM"], "consts": [], "level": 1 } },
+    { "id": "Sheet1!B8", "props": { "kind": "formula", "formula": "D1+1", "value": 1, "r1c1": "R[-7]C[2]+1", "consts": [], "level": 1 } },
+    { "id": "Sheet1!B9", "props": { "kind": "formula", "formula": "B2*2", "value": null, "r1c1": "R[-7]C*2", "consts": [2], "level": 1 } },
+    { "id": "Sheet1!B10", "props": { "kind": "formula", "formula": "ROUND(B6,2)", "value": 61.25, "r1c1": "ROUND(R[-4]C,2)", "fns": ["ROUND"], "consts": [], "level": 3 } },
+    { "id": "Sheet1!D1", "props": { "kind": "empty" } }
+  ],
+  "nodeProps": [
+    { "label": "Sheet", "id": "Sheet1", "props": { "idx": 0, "used_range": "A1:B10" } },
+    { "label": "Range", "id": "Sheet1!B2:B4", "props": { "r0": 1, "c0": 1, "r1": 3, "c1": 1, "rows": 3, "cols": 1, "size": 3, "whole_axis": false } },
+    { "label": "Range", "id": "Sheet1!B2:B3", "props": { "rows": 2, "cols": 1, "size": 2, "whole_axis": false } },
+    { "label": "Const", "id": "const:0.35", "props": { "value": 0.35, "uses": 1 } },
+    { "label": "Const", "id": "const:2", "props": { "value": 2, "uses": 1 } }
+  ],
+  "edges": [
+    { "type": "HAS_SHEET", "from": "basic.xlsx", "to": "Sheet1" },
+    { "type": "HAS_CELL", "from": "Sheet1", "to": "Sheet1!D1" },
+    { "type": "READS", "from": "Sheet1!B5", "to": "Sheet1!B2:B4", "props": { "via": "range", "absolute": false, "cross_sheet": false } },
+    { "type": "READS", "from": "Sheet1!B6", "to": "Sheet1!B5", "props": { "via": "direct", "absolute": false, "cross_sheet": false } },
+    { "type": "READS", "from": "Sheet1!B7", "to": "Sheet1!B2:B3", "props": { "via": "range" } },
+    { "type": "READS", "from": "Sheet1!B7", "to": "Sheet1!B4", "props": { "via": "direct" } },
+    { "type": "READS", "from": "Sheet1!B8", "to": "Sheet1!D1", "props": { "via": "direct" } },
+    { "type": "READS", "from": "Sheet1!B9", "to": "Sheet1!B2", "props": { "via": "direct" } },
+    { "type": "READS", "from": "Sheet1!B10", "to": "Sheet1!B6", "props": { "via": "direct" } },
+    { "type": "COVERS", "from": "Sheet1!B2:B4", "to": "Sheet1!B2" },
+    { "type": "COVERS", "from": "Sheet1!B2:B4", "to": "Sheet1!B3" },
+    { "type": "COVERS", "from": "Sheet1!B2:B4", "to": "Sheet1!B4" },
+    { "type": "COVERS", "from": "Sheet1!B2:B3", "to": "Sheet1!B2" },
+    { "type": "COVERS", "from": "Sheet1!B2:B3", "to": "Sheet1!B3" },
+    { "type": "DOWN", "from": "Sheet1!A1", "to": "Sheet1!A2", "props": { "gap": 0 } },
+    { "type": "DOWN", "from": "Sheet1!B9", "to": "Sheet1!B10", "props": { "gap": 0 } },
+    { "type": "RIGHT", "from": "Sheet1!A5", "to": "Sheet1!B5", "props": { "gap": 0 } },
+    { "type": "LABELLED_BY", "from": "Sheet1!B2", "to": "Sheet1!A2", "props": { "axis": "row", "distance": 1 } },
+    { "type": "LABELLED_BY", "from": "Sheet1!B2", "to": "Sheet1!B1", "props": { "axis": "col", "distance": 1 } },
+    { "type": "LABELLED_BY", "from": "Sheet1!B10", "to": "Sheet1!B1", "props": { "axis": "col", "distance": 9 } },
+    { "type": "USES_CONST", "from": "Sheet1!B6", "to": "const:0.35", "props": { "count": 1 } },
+    { "type": "USES_CONST", "from": "Sheet1!B9", "to": "const:2", "props": { "count": 1 } }
+  ],
+  "absentEdges": [
+    { "type": "DOWN", "from": "Sheet1!B1", "to": "Sheet1!D1" },
+    { "type": "RIGHT", "from": "Sheet1!B1", "to": "Sheet1!D1" },
+    { "type": "USES_CONST", "from": "Sheet1!B8", "to": "const:1" },
+    { "type": "USES_CONST", "from": "Sheet1!B10", "to": "const:2" }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "workbook": "anchors.xlsx",
+  "workbookProps": { "sheets": 1, "cells": 9, "formulas": 4, "untraceable": 0 },
+  "nodes": { "Sheet": 1, "Cell": 9, "Range": 0, "Name": 0, "Const": 0 },
+  "relationships": {
+    "HAS_SHEET": 1, "HAS_CELL": 9, "READS": 12, "COVERS": 0, "USES_NAME": 0, "REFERS_TO": 0,
+    "DOWN": 6, "RIGHT": 6, "LABELLED_BY": 0, "USES_CONST": 0
+  },
+  "cells": [
+    { "id": "Sheet1!C3", "props": { "kind": "formula", "formula": "$A$1+C$1+$A3", "value": 112, "r1c1": "R1C1+R1C+RC1", "level": 1 } },
+    { "id": "Sheet1!D3", "props": { "kind": "formula", "formula": "$A$1+D$1+$A3", "value": 122, "r1c1": "R1C1+R1C+RC1", "level": 1 } },
+    { "id": "Sheet1!C4", "props": { "kind": "formula", "formula": "$A$1+C$1+$A4", "value": 212, "r1c1": "R1C1+R1C+RC1", "level": 1 } },
+    { "id": "Sheet1!D4", "props": { "kind": "formula", "formula": "$A$1+D$1+$A4", "value": 222, "r1c1": "R1C1+R1C+RC1", "level": 1 } }
+  ],
+  "sameR1c1": [["Sheet1!C3", "Sheet1!D3", "Sheet1!C4", "Sheet1!D4"]],
+  "nodeProps": [
+    { "label": "Sheet", "id": "Sheet1", "props": { "used_range": "A1:D4" } }
+  ],
+  "edges": [
+    { "type": "READS", "from": "Sheet1!C3", "to": "Sheet1!A1", "props": { "via": "direct", "absolute": true } },
+    { "type": "READS", "from": "Sheet1!C3", "to": "Sheet1!C1", "props": { "via": "direct", "absolute": false } },
+    { "type": "READS", "from": "Sheet1!C3", "to": "Sheet1!A3", "props": { "via": "direct", "absolute": false } },
+    { "type": "READS", "from": "Sheet1!D4", "to": "Sheet1!A1", "props": { "via": "direct", "absolute": true } },
+    { "type": "READS", "from": "Sheet1!D4", "to": "Sheet1!D1", "props": { "via": "direct" } },
+    { "type": "READS", "from": "Sheet1!D4", "to": "Sheet1!A4", "props": { "via": "direct" } },
+    { "type": "DOWN", "from": "Sheet1!A1", "to": "Sheet1!A3", "props": { "gap": 1 } },
+    { "type": "DOWN", "from": "Sheet1!A3", "to": "Sheet1!A4", "props": { "gap": 0 } },
+    { "type": "RIGHT", "from": "Sheet1!A1", "to": "Sheet1!C1", "props": { "gap": 1 } },
+    { "type": "RIGHT", "from": "Sheet1!C1", "to": "Sheet1!D1", "props": { "gap": 0 } }
+  ],
+  "absentEdges": [
+    { "type": "READS", "from": "Sheet1!D4", "to": "Sheet1!C1" },
+    { "type": "READS", "from": "Sheet1!D4", "to": "Sheet1!A3" }
+  ]
+}
