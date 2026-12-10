@@ -28,7 +28,7 @@ Decisions confirmed with the user:
 - **Level**: The longest chain of formulas from any input cell to a given cell.
 - **Graph_Builder**: The `core/graph` module that produces a GraphBatch.
 - **GraphBatch**: The set of node rows and relationship rows, with stable ids, for one workbook.
-- **Stable_Id**: A readable string id: `Sheet!A1` for cells, `Sheet!C2:C40` for ranges, `name:Revenue` for names, `const:0.35` for constants.
+- **Stable_Id**: A readable string id: `Sheet!A1` for cells, `Sheet!C2:C40` for ranges, `name:Revenue` for workbook-scoped names and `name:Sheet!Revenue` for sheet-scoped names, `const:0.35` for constants.
 - **Runner**: The interface `run(cypher, params) -> rows`, defined in `src/core`.
 - **Node_Runner**: The Runner implementation over `@relate/relate`, located in `src/cli`.
 - **Loader**: The component that writes a GraphBatch into a Store.

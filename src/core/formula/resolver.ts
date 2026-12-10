@@ -285,7 +285,7 @@ export function createResolver(wb: ResolverWorkbook): Resolver {
       const def = findName(rest, sheetPart !== null ? sheetName : fromSheet);
       if (!def) return { reason: 'broken-ref' }; // undefined name: never guess a target
       const nt = resolveNameTarget(def);
-      const ref: NameRef = { kind: 'name', name: def.name, target: null };
+      const ref: NameRef = { kind: 'name', name: def.name, scope: def.scope, target: null };
       if (nt.target) {
         ref.target = { ...nt.target, cross_sheet: nt.target.sheet !== fromSheet };
       } else if (nt.constant) {

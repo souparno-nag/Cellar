@@ -36,6 +36,8 @@ export interface RangeRef {
 export interface NameRef {
   kind: 'name';
   name: string;
+  /** Sheet the name is scoped to, or null for a workbook-scoped name. */
+  scope: string | null;
   target: CellRef | RangeRef | null;
   /** True when the name is bound to a numeric, text or boolean constant. */
   constant?: boolean;

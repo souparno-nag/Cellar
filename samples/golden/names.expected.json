@@ -1,9 +1,9 @@
 {
   "workbook": "names.xlsx",
   "workbookProps": { "sheets": 2, "cells": 11, "formulas": 3, "untraceable": 0 },
-  "nodes": { "Sheet": 2, "Cell": 11, "Range": 1, "Name": 3, "Const": 0 },
+  "nodes": { "Sheet": 2, "Cell": 11, "Range": 1, "Name": 5, "Const": 0 },
   "relationships": {
-    "HAS_SHEET": 2, "HAS_CELL": 11, "READS": 4, "COVERS": 3, "USES_NAME": 3, "REFERS_TO": 2,
+    "HAS_SHEET": 2, "HAS_CELL": 11, "READS": 4, "COVERS": 3, "USES_NAME": 3, "REFERS_TO": 4,
     "DOWN": 8, "RIGHT": 4, "LABELLED_BY": 4, "USES_CONST": 0
   },
   "cells": [
@@ -15,6 +15,8 @@
     { "label": "Name", "id": "name:TaxRate", "props": { "name": "TaxRate", "refers_to": "Inputs!$B$1" } },
     { "label": "Name", "id": "name:Prices", "props": { "name": "Prices", "refers_to": "Inputs!$B$2:$B$4" } },
     { "label": "Name", "id": "name:Rate18", "props": { "name": "Rate18", "refers_to": "0.18" } },
+    { "label": "Name", "id": "name:Inputs!Local", "props": { "name": "Local", "scope": "Inputs", "refers_to": "Inputs!$B$1" } },
+    { "label": "Name", "id": "name:Calc!Local", "props": { "name": "Local", "scope": "Calc", "refers_to": "Calc!$A$1" } },
     { "label": "Range", "id": "Inputs!B2:B4", "props": { "rows": 3, "cols": 1, "size": 3, "whole_axis": false } }
   ],
   "edges": [
@@ -23,6 +25,8 @@
     { "type": "USES_NAME", "from": "Calc!A3", "to": "name:Rate18" },
     { "type": "REFERS_TO", "from": "name:TaxRate", "to": "Inputs!B1" },
     { "type": "REFERS_TO", "from": "name:Prices", "to": "Inputs!B2:B4" },
+    { "type": "REFERS_TO", "from": "name:Inputs!Local", "to": "Inputs!B1" },
+    { "type": "REFERS_TO", "from": "name:Calc!Local", "to": "Calc!A1" },
     { "type": "READS", "from": "Calc!A1", "to": "Inputs!B2:B4", "props": { "via": "name", "cross_sheet": true } },
     { "type": "READS", "from": "Calc!A2", "to": "Inputs!B1", "props": { "via": "name", "cross_sheet": true } },
     { "type": "READS", "from": "Calc!A2", "to": "Calc!A1", "props": { "via": "direct", "cross_sheet": false } },

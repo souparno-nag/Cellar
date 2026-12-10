@@ -43,7 +43,7 @@ type Spec = {
   F?: string; // array formula range
 };
 type SheetSpec = { name: string; cells: Record<string, Spec> };
-type Names = { Name: string; Ref: string }[];
+type Names = { Name: string; Ref: string; Sheet?: number }[];
 
 function colIndex(letters: string): number {
   let n = 0;
@@ -134,6 +134,9 @@ const golden: Record<string, XLSX.WorkBook> = {
       { Name: 'TaxRate', Ref: 'Inputs!$B$1' },
       { Name: 'Prices', Ref: 'Inputs!$B$2:$B$4' },
       { Name: 'Rate18', Ref: '0.18' },
+      // Same name scoped to two sheets: two Name nodes, ids carry the sheet.
+      { Name: 'Local', Ref: 'Inputs!$B$1', Sheet: 0 },
+      { Name: 'Local', Ref: 'Calc!$A$1', Sheet: 1 },
     ],
   ),
 

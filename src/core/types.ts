@@ -255,7 +255,9 @@ export function rangeId(sheet: string, r0: number, c0: number, r1: number, c1: n
   return `${sheet}!${a1Address(r0, c0)}:${a1Address(r1, c1)}`;
 }
 
-export function nameId(name: string): string {
+/** Workbook-scoped names are `name:Name`; sheet-scoped names are `name:Sheet!Name`. */
+export function nameId(name: string, scope: string | null = null): string {
+  if (scope !== null) return `name:${scope}!${name}`;
   return `name:${name}`;
 }
 

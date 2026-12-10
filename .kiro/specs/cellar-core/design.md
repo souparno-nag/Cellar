@@ -162,7 +162,7 @@ Every row type carries at minimum the `Stable_Id` fields needed by the loader to
 | `Sheet` | sheet name | `P&L` |
 | `Cell` | `Sheet!A1` | `P&L!C5` |
 | `Range` | `Sheet!TopLeft:BottomRight` | `P&L!C2:C40` |
-| `Name` | `name:Name` | `name:TaxRate` |
+| `Name` | `name:Name`, or `name:Sheet!Name` when sheet-scoped | `name:TaxRate`, `name:Calc!Local` |
 | `Const` | `const:Value` | `const:0.35` |
 
 ### Reference form → graph output mapping
@@ -387,7 +387,7 @@ For any generated DAG of cell dependencies (cycles pre-condensed to single nodes
 
 ### Property 17: Every GraphBatch id matches its label's Stable_Id format
 
-For any parsed workbook, every node row in the produced GraphBatch has an `id` matching its label's Stable_Id pattern (`Sheet!A1` for Cell, `Sheet!TopLeft:BottomRight` for Range, `name:Name` for Name, `const:Value` for Const, sheet name for Sheet, file base name for Workbook).
+For any parsed workbook, every node row in the produced GraphBatch has an `id` matching its label's Stable_Id pattern (`Sheet!A1` for Cell, `Sheet!TopLeft:BottomRight` for Range, `name:Name` or `name:Sheet!Name` for Name, `const:Value` for Const, sheet name for Sheet, file base name for Workbook).
 
 **Validates: Requirements 9.3**
 

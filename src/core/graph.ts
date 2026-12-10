@@ -110,7 +110,7 @@ function analyse(model: WorkbookModel): Analysis {
       const names: string[] = [];
       for (const r of res.reads) {
         if (r.kind === 'name') {
-          const nid = nameId(r.name);
+          const nid = nameId(r.name, r.scope);
           if (!names.includes(nid)) names.push(nid);
           if (r.target) {
             const tid = targetId(r.target);
@@ -150,7 +150,7 @@ function analyse(model: WorkbookModel): Analysis {
   }
 
   for (const n of model.names) {
-    const id = nameId(n.name);
+    const id = nameId(n.name, n.scope);
     if (out.nameTargets.has(id)) continue;
     const text = n.refersTo.trim().replace(/^=/, '');
     const r = resolver.resolveOperand(text, n.scope ?? firstSheet).reads[0];
@@ -381,7 +381,7 @@ export function buildGraphBatch(
   const refersToCell: RefersToRow[] = [];
   const refersToRange: RefersToRow[] = [];
   for (const n of model.names) {
-    const id = nameId(n.name);
+    const id = nameId(n.name, n.scope);
     if (seenNames.has(id)) continue;
     seenNames.add(id);
     names.push({ id, name: n.name, scope: n.scope, refers_to: n.refersTo });
