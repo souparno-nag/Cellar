@@ -262,8 +262,10 @@ Decisions carried in from the owner and from Core:
 5. THE Preflight SHALL assign severity `high` to `formula-to-value`, `plug-will-not-update` and `breaks-run`, severity `medium` to `range-changes` and `reads-blank-or-text`, and severity `info` to `fixes-run`.
 6. THE Preflight SHALL assign severity `high` to each blocking Warning code.
 7. THE Preflight SHALL cap `changes.outputs` and each list of cells in `warnings` and `suggestions` at 50 entries.
-8. WHEN the length of any capped list in the Preflight_Report equals 50, THE Preflight SHALL set `truncated` to true on the Preflight_Report, whether or not entries were dropped.
-9. WHEN the Preflight_Report is built twice from the same Store and the same Edits, THE Preflight SHALL produce identical reports.
+8. WHEN entries were dropped from any capped list in the Preflight_Report because more than 50 entries existed, THE Preflight SHALL set `truncated` to true on the Preflight_Report.
+9. WHEN no capped list in the Preflight_Report had more than 50 entries, including a list of exactly 50 entries, THE Preflight SHALL set `truncated` to false on the Preflight_Report.
+10. THE Preflight SHALL determine truncation by fetching one more entry than the cap for each capped list and trimming the list to the cap.
+11. WHEN the Preflight_Report is built twice from the same Store and the same Edits, THE Preflight SHALL produce identical reports.
 
 ### Requirement 16: Preflight checks 1 to 3
 
@@ -276,8 +278,8 @@ Decisions carried in from the owner and from Core:
 3. WHEN a proposed formula cannot be tokenized or has unbalanced parentheses, THE Preflight SHALL add a Warning with code `invalid-formula`.
 4. WHEN a proposed formula uses a defined name that does not exist, or a sheet that does not exist, THE Preflight SHALL add a Warning with code `unresolved-reference` that names the missing name or sheet.
 5. WHEN a proposed formula contains `#REF!` in place of a reference, THE Preflight SHALL add a Warning with code `broken-reference`.
-6. WHEN any Edit produces a Warning under criteria 1, 3, 4 or 5, THE Preflight SHALL skip the later checks for that Edit and keep the Warnings of the other Edits.
-7. WHEN any Edit produces a Warning under criteria 1, 3, 4 or 5, THE Preflight SHALL keep only the first such Warning, in the order of those criteria, for that Edit and discard every other Warning for that Edit.
+6. WHEN any Edit produces a Warning under criteria 1, 3, 4 or 5, THE Preflight SHALL skip the checks of criteria 8 and 9 and of Requirement 17 for that Edit, and SHALL keep the Warnings of the other Edits.
+7. WHEN any Edit produces Warnings under criteria 1, 3, 4 or 5, THE Preflight SHALL keep every Warning produced for that Edit by those criteria, so that the user can fix them in one pass.
 8. WHEN all Edits are valid, THE Preflight SHALL compute `changes` with the Traversal_Module over all edited cells: the count of dependent cells, the dependents that no other cell reads (outputs) and the largest step count.
 9. WHEN an Edit sets a value on a Cell whose `kind` is `formula`, THE Preflight SHALL add a Warning with code `formula-to-value` for that Cell.
 10. WHEN an Edit sets a value or formula on a Cell with no dependents, THE Preflight SHALL report `changes.cells` as 0.
@@ -332,8 +334,8 @@ Decisions carried in from the owner and from Core:
 #### Acceptance Criteria
 
 1. THE `explain_cell` tool SHALL take `cell` (string) and `max_steps` (integer, default 6), and SHALL return the precedents nearest first with, for each, its id, step count, kind, formula, value, row label and column label, plus a one-line derivation of the cell naming its formula, its cached value and its direct precedents with their labels.
-2. THE `explain_cell` tool SHALL return at most 100 precedents.
-3. THE `blast_radius` tool SHALL take `cells` (list of strings), and SHALL return the count of dependents, the outputs reached, and the first 50 dependents with their step counts.
+2. THE `explain_cell` tool SHALL return at most 100 precedents, nearest first.
+3. THE `blast_radius` tool SHALL take `cells` (list of strings), and SHALL return the count of dependents, the outputs reached, and at most 50 dependents with their step counts, nearest first.
 4. THE `find_smells` tool SHALL take `only` (optional list of smell names) and `min_severity` (optional, one of the Severity_Order values), and SHALL return at most 100 Findings in the sort order of Requirement 11.
 5. THE `preflight_edit` tool SHALL take `edits`, a list of objects each with `cell` and exactly one of `formula` or `value`, and SHALL return the Preflight_Report of Requirement 15.
 6. THE description of each tool SHALL be written as an instruction to the agent that says when to call the tool.
@@ -342,9 +344,10 @@ Decisions carried in from the owner and from Core:
 9. IF `min_severity` is given, THEN THE `find_smells` tool SHALL return only Findings at that severity or higher in the Severity_Order.
 10. IF a name in `only` is not a known smell, THEN THE `find_smells` tool SHALL return a tool error that lists the known smells.
 11. IF both `only` and `min_severity` are given, THEN THE `find_smells` tool SHALL return the intersection: only Findings of the named smells that are also at or above the given severity.
-12. WHEN the `explain_cell` precedents list reaches 100 entries, THE `explain_cell` tool SHALL include `truncated: true`, whether or not precedents were dropped.
-13. WHEN the `blast_radius` dependents list reaches 50 entries, THE `blast_radius` tool SHALL include `truncated: true`, whether or not dependents were dropped.
-14. WHEN the `find_smells` Findings list reaches 100 entries, THE `find_smells` tool SHALL include `truncated: true`, whether or not Findings were dropped.
+12. WHEN precedents were dropped from the `explain_cell` result because more than 100 existed, THE `explain_cell` tool SHALL include `truncated: true`; otherwise THE `explain_cell` tool SHALL include `truncated: false`, including when exactly 100 precedents exist.
+13. WHEN dependents were dropped from the `blast_radius` result because more than 50 existed, THE `blast_radius` tool SHALL include `truncated: true`; otherwise THE `blast_radius` tool SHALL include `truncated: false`, including when exactly 50 dependents exist.
+14. WHEN Findings were dropped from the `find_smells` result because more than 100 existed, THE `find_smells` tool SHALL include `truncated: true`; otherwise THE `find_smells` tool SHALL include `truncated: false`, including when exactly 100 Findings exist.
+15. THE `explain_cell`, `blast_radius` and `find_smells` tools SHALL determine truncation by fetching one more entry than the cap and trimming the list to the cap.
 
 ### Requirement 21: MCP registration and skill file
 
