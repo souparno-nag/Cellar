@@ -58,3 +58,21 @@ What the AI agent wrote and what the user changed, one entry per milestone check
 **User changed:**
 - Built `samples/lemonade-clean.xlsx`, `samples/lemonade.xlsx` and `samples/rr-style.xlsx` by hand from the Answer_Key.
 - _Add any other edits made during M3 here._
+
+## M4: Preflight, MCP server and skill file
+
+**Agent wrote:**
+- The preflight modules in `src/core/preflight/` (types, address helpers, report rules, store reader, validation, blast radius, plugs, runs, cycles, ranges, reads) and the seven queries in `queries/preflight/`.
+- The `cellar preflight` command (`src/cli/preflight.ts`), with edit-argument parsing and read-only opens.
+- `test/preflight/fixtures.ts` and `test/preflight/preflight.test.ts` (17 tests).
+- `src/core/explain.ts` (`explainCell`, `blastRadius`), the MCP server (`src/mcp/server.ts`) with four read-only tools, and the `cellar mcp` command.
+- `.mcp.json` registering the `cellar` and `relate` servers, and the skill file `.claude/skills/cellar/SKILL.md`.
+- The final checkpoint: `npm test` (76 tests passed) and `tsc --noEmit` (no errors).
+
+**Notes for review:**
+- The preflight test file holds 17 tests, not the specified sixteen. The extra test is a second `creates-cycle` test: one for a single edit that closes a loop and one for two edits that close it together.
+- In the lemonade check (`--cell Assumptions!B3 --value 5`), `plug-will-not-update` was reported twice for `Revenue!C20`, once per neighbour whose formula the plug differs from.
+
+**User changed:**
+- _Add any edits made during M4 here._
+- Manual task B (the MCP demo check) is the user's and is not run or marked by the agent.
