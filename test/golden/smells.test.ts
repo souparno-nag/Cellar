@@ -46,7 +46,14 @@ describe('smells golden workbook', () => {
   it('every query returns smell, cell, severity, evidence and finds exactly the expected findings', async () => {
     const runner = await load();
     const queries = loadSmellQueries();
-    const loaded = new Set(queries.map((q) => q.name));
+    expect(queries.map((q) => q.name).sort()).toEqual([
+      'circular-reference',
+      'hardcoded-in-formula-run',
+      'inconsistent-formula',
+      'range-stops-short',
+      'reads-blank-or-text',
+      'repeated-constant',
+    ]);
 
     for (const q of queries) {
       const rows = await runner.run(q.text);
@@ -56,8 +63,7 @@ describe('smells golden workbook', () => {
     }
 
     const found = await runSmells(runner, queries);
-    const want = expected.findings
-      .filter((f) => loaded.has(f.smell))
+    const want = [...expected.findings]
       .sort((a, b) => (triple(a) < triple(b) ? -1 : triple(a) > triple(b) ? 1 : 0));
     const got = [...found].sort((a, b) => (triple(a) < triple(b) ? -1 : triple(a) > triple(b) ? 1 : 0));
 
@@ -72,7 +78,7 @@ describe('smells golden workbook', () => {
     }
 
     const foundKeys = new Set(found.map((f) => `${f.smell}\u0000${f.cell}`));
-    for (const n of expected.nearMisses.filter((m) => loaded.has(m.smell))) {
+    for (const n of expected.nearMisses) {
       expect(foundKeys.has(`${n.smell}\u0000${n.cell}`), `near miss ${n.smell} ${n.cell}`).toBe(false);
     }
   });
