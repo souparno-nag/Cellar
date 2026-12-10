@@ -3,7 +3,8 @@
 #
 # Downloads 10 random nuix/*.xls files between 30 KB and 300 KB from SheetJS/enron_xls
 # into data/enron/ (gitignored), one file at a time, without cloning the repository.
-# Writes each file's source path and SHA-256 to docs/enron-gate-files.txt, then imports
+# Appends each file's source path and SHA-256 to docs/enron-gate-files.txt (it never
+# overwrites existing entries, and never re-picks a file already listed), then imports
 # each with the built CLI and records its formula count and Parse_Coverage, or the error.
 # Stores go to a temp directory and are deleted afterwards.
 #
@@ -37,17 +38,23 @@ fi
 
 jq -r '.tree[]
   | select(.type == "blob" and (.path | test("^nuix/.*\\.xls$")) and .size >= 30720 and .size <= 307200)
-  | .path' "$TMP/tree.json" | shuf -n 10 > "$TMP/picked.txt"
+  | .path' "$TMP/tree.json" > "$TMP/candidates.txt"
+# Skip files already listed in the log, so repeated runs add new files.
+: > "$TMP/listed.txt"
+[ -f "$LOG" ] && grep -v '^#' "$LOG" | cut -f1 > "$TMP/listed.txt" || true
+grep -vxFf "$TMP/listed.txt" "$TMP/candidates.txt" | shuf -n 10 > "$TMP/picked.txt"
 
 [ -s "$TMP/picked.txt" ] || { echo "no candidate files found in the tree listing" >&2; exit 1; }
 
-{
-  echo "# Enron gate sample: SheetJS/enron_xls, nuix/*.xls, 30-300 KB, 10 random files."
-  echo "# Fetched $(date -u +%Y-%m-%dT%H:%M:%SZ) by scripts/fetch-enron-gate.sh. Files live in data/enron/ (not committed)."
-  echo "# Re-fetch a file from $RAW_BASE/<source_path> and check its SHA-256."
-  echo "# The user picks the three gate files."
-  printf '# source_path\tsha256\timport_result\n'
-} > "$LOG"
+if [ ! -s "$LOG" ]; then
+  {
+    echo "# Enron gate sample: SheetJS/enron_xls, nuix/*.xls, 30-300 KB, random files, fetched in batches of 10."
+    echo "# Files live in data/enron/ (not committed). Re-fetch a file from $RAW_BASE/<source_path> and check its SHA-256."
+    echo "# The user picks the three gate files."
+    printf '# source_path\tsha256\timport_result\n'
+  } > "$LOG"
+fi
+echo "# Batch fetched $(date -u +%Y-%m-%dT%H:%M:%SZ) by scripts/fetch-enron-gate.sh" >> "$LOG"
 
 while IFS= read -r path; do
   file="$OUT_DIR/$(basename "$path")"

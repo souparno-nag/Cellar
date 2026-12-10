@@ -1,8 +1,9 @@
-# Enron gate sample: SheetJS/enron_xls, nuix/*.xls, 30-300 KB, 10 random files.
+# Enron gate sample: SheetJS/enron_xls, nuix/*.xls, 30-300 KB, random files, fetched in batches of 10.
 # Fetched 2026-12-09T12:39:49Z by scripts/fetch-enron-gate.sh. Files live in data/enron/ (not committed).
 # Re-fetch a file from https://raw.githubusercontent.com/SheetJS/enron_xls/master/<source_path> and check its SHA-256.
 # The user picks the three gate files.
 # source_path	sha256	import_result
+# Second batch fetched 2026-12-10T04:26:10Z by the same script.
 nuix/darrell_schoolcraft_000_1_1_1.pst.147.xls	3e5dae1043abe9850bec73b7d1b96aa072be437d8df5313b3b0c47d2144370aa	ok; formulas=0; parse_coverage=n/a (no formulas)
 nuix/darrell_schoolcraft_000_1_1_1.pst.145.xls	b879901cd0cbe17f727bdffc0273a97fa10ea914ddcc64bcd08c9a67e20e889f	ok; formulas=0; parse_coverage=n/a (no formulas)
 nuix/benjamin_rogers_000_1_1.pst.72.xls	43697c1255d568b9fd2134ae6a3bb1021c212cd76a230207937cb59c9faed4a0	IMPORT ERROR: Import failed at stage "parse": Cannot parse workbook "benjamin_rogers_000_1_1.pst.72.xls": not an .xlsx or .xls file (unrecognized signature)
@@ -13,3 +14,12 @@ nuix/darron_c_giron_002_1_1_1.pst.153.xls	ed0ca5bd161b13da9cf9c1b14065f6e9700a54
 nuix/theresa_staab_000_1_1.pst.156.xls	5186a312db22c323ab2e5447617c16934483bd9ae448b680087a3478937239ee	IMPORT ERROR: Import failed at stage "build": n.refersTo.trim is not a function
 nuix/scott_neal_000_1_1.pst.695.xls	af3ead71fe3504bcacc81cef7685fb1a99c53340d82bc0e5c0ae4732a8550bab	ok; formulas=589; parse_coverage=99.3%
 nuix/scott_neal_000_1_1.pst.752.xls	aea50820283432a46cdb49b94e39de53c648e33691a4d760a4ca8aae128a432f	ok; formulas=568; parse_coverage=99.3%
+nuix/darrell_schoolcraft_000_1_1_1.pst.429.xls	bc80dfe2c79bd604bd3cbc36179a4b0b779937b5ea3d595e7c3d960d05f1f5cc	ok; formulas=0; parse_coverage=n/a (no formulas)
+nuix/brad_mckay_000_1_1.pst.11.xls	5bdd53691ca9427bba9c1486cee560b2c0fa1b15938dc9f474d52e402757a3b3	ok; formulas=62; parse_coverage=100.0%
+nuix/dutch_quigley_000_1_1.pst.199.xls	a15240978857e7e6e266923fb9a18271e1a3b7345dbbed095fd85cb242171bd2	ok; formulas=0; parse_coverage=n/a (no formulas)
+nuix/scott_neal_000_1_1.pst.1000.xls	39aefdeaa859d9f8247a5153599098eed4362c9650d936ef778b9e900653a403	ok; formulas=430; parse_coverage=100.0%
+nuix/lynn_blair_000_1_1.pst.152.xls	c5b4646ccfb25ebed1f918574667359f2b1da49bdf8f176ae3dcf72a67041ab2	ok; formulas=1398; parse_coverage=98.4%
+nuix/darrell_schoolcraft_000_1_1_1.pst.381.xls	ab83a1fe58612aa5786084b6114fde75633ae2c06818e51a800bc196c948097e	ok; formulas=0; parse_coverage=n/a (no formulas)
+nuix/kimberly_watson_000_1_1.pst.27.xls	e0ed9462694edd6f0f061079462ccf3c2af0e5631d4b15b5bcc70401b536c36a	ok; formulas=18; parse_coverage=100.0%
+nuix/darrell_schoolcraft_000_1_1_1.pst.443.xls	48e66a7b6d81e5f13f4668090bb51531782087d42be5893ac4f9d85d00b013b0	ok; formulas=0; parse_coverage=n/a (no formulas)
+nuix/lynn_blair_000_1_1.pst.144.xls	34c7c8df1a34fc1a8bc864442373515baaf0778a98c3a150c99d3a4cace47509	ok; formulas=1382; parse_coverage=97.8%
