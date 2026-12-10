@@ -162,7 +162,7 @@ _Requirements: 12.2, 12.14, 12.15_
 
 - [ ] 10. Preflight foundations
   - [ ] 10.1 Define the preflight types, address helpers and report rules
-    - `src/core/preflight/types.ts`: `Edit`, `Warning`, `WarningCode` (the eleven codes), `Suggestion`, `PreflightReport`, `PreflightQueries`
+    - `src/core/preflight/types.ts`: `Edit`, `Warning`, `WarningCode` (the twelve codes), `Suggestion`, `PreflightReport`, `PreflightQueries`
     - `src/core/preflight/address.ts`: `parseCellId`, `parseUsedRange`, enumeration of candidate cell ids within bounds
     - `src/core/preflight/report.ts` (stage 10): the code-to-severity table, the Verdict rule (`block` for `unknown-cell`, `invalid-formula`, `unresolved-reference`, `broken-reference` or `creates-cycle`; otherwise `review` for any `high`; otherwise `ok`), warning sort by code rank then `cell` then `message`, list caps of 50 through `takeCapped` with a fetch-one-more convention, and `truncated` as the OR of every list's flag
     - Run `npm test` and commit the work
@@ -178,16 +178,16 @@ _Requirements: 12.2, 12.14, 12.15_
 
 - [ ] 11. Preflight validation stages
   - [ ] 11.1 Implement stages 0 to 2 and the entry point
-    - `src/core/preflight/validate.ts`: build one `createResolver` from the Store's sheets, used ranges and names; `unknown-cell`, `invalid-formula` (unbalanced parentheses or empty formula after removing one leading `=`), `unresolved-reference` naming the missing sheet or name, and `broken-reference` for `#REF!`; every matching condition for an edit adds a Warning; a blank address inside the used range is accepted; 3D, external, table, spill and dynamic constructs add no Warning
+    - `src/core/preflight/validate.ts`: build one `createResolver` from the Store's sheets, used ranges and names; `unknown-cell`, `invalid-formula` (unbalanced parentheses or empty formula after removing one leading `=`), `unresolved-reference` naming the missing sheet or name, and `broken-reference` for `#REF!`; every matching condition for an edit adds a Warning; a blank address inside the used range is accepted; for a valid edit, a 3D, external, table, spill or dynamic construct adds one `untraceable-formula` Warning (severity `medium`) naming the construct, and is not a validity error
     - `src/core/preflight/index.ts`: `preflightEdits(runner, queries, edits)` runs the stages for valid edits only, keeps the Warnings of invalid edits, and finishes with `report.ts`; the report holds no timestamps or random values
     - Run `npm test` and commit the work
-    - _Requirements: 14.9, 14.10, 15.11, 16.1, 16.2, 16.3, 16.4, 16.5, 16.6, 16.7, 22.2_
+    - _Requirements: 14.9, 14.10, 15.11, 16.1, 16.2, 16.3, 16.4, 16.5, 16.6, 16.7, 16.11, 22.2_
 
   - [ ] 11.2 Create the preflight fixtures and the validation tests
     - `test/preflight/fixtures.ts`: small in-memory SheetJS workbooks loaded with `Database.open(':memory:')`, creating no files
-    - `test/preflight/preflight.test.ts`: one test each for `unknown-cell` (edit `Nope!A1` value 1), `invalid-formula` (`=SUM(A1:A3`), `unresolved-reference` (`=Missing+1` and `=Nope!A1`) and `broken-reference` (`=#REF!+1`)
+    - `test/preflight/preflight.test.ts`: one test each for `unknown-cell` (edit `Nope!A1` value 1), `invalid-formula` (`=SUM(A1:A3`), `unresolved-reference` (`=Missing+1` and `=Nope!A1`) and `broken-reference` (`=#REF!+1`), and `untraceable-formula` (`=INDIRECT("A1")`, verdict stays `ok`)
     - **Property 20: Validity checks name the problem**
-    - **Validates: Requirements 16.1, 16.2, 16.3, 16.4, 16.5**
+    - **Validates: Requirements 16.1, 16.2, 16.3, 16.4, 16.5, 16.11**
     - Run `npm test` and commit the work
     - _Requirements: 18.1, 18.3, 18.5, 22.5_
 
@@ -258,16 +258,16 @@ _Requirements: 12.2, 12.14, 12.15_
     - _Requirements: 19.8, 19.9, 20.1, 20.2, 20.3, 20.12, 20.13, 20.15, 22.2_
 
   - [ ] 16.2 Implement the MCP server
-    - `src/mcp/server.ts` exports `startMcpServer(store)`: open `new NodeRunner(store, { readOnly: true })` once, load the smell and preflight queries once, redirect `console.log` and `console.info` to `console.error`, create `McpServer` and register exactly the four tools with `registerTool`, connect `StdioServerTransport`
+    - `src/mcp/server.ts` exports `startMcpServer(store)`: load the smell and preflight queries once, open `new NodeRunner(store, { readOnly: true })` inside each tool call and keep no connection between calls (so a re-import is seen by the next call), redirect `console.log` and `console.info` to `console.error`, create `McpServer` and register exactly the four tools with `registerTool`, connect `StdioServerTransport`
     - Tool input schemas and results exactly as in the design: `explain_cell` (`cell`, `max_steps` default 6), `blast_radius` (`cells`), `find_smells` (`only`, `min_severity`; validate `only` against the loaded smell names; apply `filterFindings`, then `sortFindings`; fetch 101 and trim to 100 with `truncated`), `preflight_edit` (`edits` with the exactly-one-of-formula-or-value check, at least one edit, no duplicate cells)
     - Each description is written as an instruction to the agent saying when to call the tool; the `preflight_edit` description states the Agent_Contract; results are JSON text content
     - Wrap every handler so any thrown error becomes `{ isError: true, content: [{ type: 'text', text: message }] }` that names the problem, with the stack on standard error, and the server keeps running
     - Run `npm test` and commit the work
-    - _Requirements: 19.1, 19.2, 19.3, 19.5, 19.7, 19.8, 19.9, 20.1, 20.2, 20.3, 20.4, 20.5, 20.6, 20.7, 20.8, 20.9, 20.10, 20.11, 20.12, 20.13, 20.14, 20.15, 22.3_
+    - _Requirements: 19.1, 19.2, 19.3, 19.5, 19.7, 19.8, 19.9, 19.10, 20.1, 20.2, 20.3, 20.4, 20.5, 20.6, 20.7, 20.8, 20.9, 20.10, 20.11, 20.12, 20.13, 20.14, 20.15, 22.3_
 
   - [ ] 16.3 Add `cellar mcp` and run the command checks
     - `src/cli/mcp.ts` and its registration in `src/cli/index.ts`: `cellar mcp <store>` checks that the path exists (error to standard error, non-zero exit, no file created), then calls `startMcpServer`; unlike the other commands it does not call `process.exit(0)` after starting and exits when the transport closes
-    - Run `npm run build`; with a scripted stdio session against `stores/lemonade.rl` confirm that only protocol messages reach standard output, that each of the four tools answers, that a missing cell id and an unknown smell name return a tool error naming the problem and the next call still succeeds, and that `truncated` is false at exactly the cap and true above it
+    - Run `npm run build`; with a scripted stdio session against `stores/lemonade.rl` confirm that only protocol messages reach standard output, that each of the four tools answers, that a missing cell id and an unknown smell name return a tool error naming the problem and the next call still succeeds, and that a call made after re-importing `lemonade.xlsx` to the same path answers from the new Store; the cap and `truncated` rules are covered by `takeCapped` and not re-checked here, because lemonade has too few findings to reach a cap
     - Start `relate serve --mcp stdio --database ./stores/lemonade.rl --read-only` with stdin held open, then run `cellar smells` and call each Cellar tool, and confirm they answer without error
     - Run `npm test` and commit the work
     - _Requirements: 19.1, 19.3, 19.4, 19.6, 19.7, 20.10, 20.12, 20.13, 20.14, 22.1_
@@ -281,9 +281,9 @@ _Requirements: 12.2, 12.14, 12.15_
 
   - [ ] 17.2 Write the skill file
     - `.claude/skills/cellar/SKILL.md` with front matter `name: cellar` and a `description` that says to use it when reading, auditing or editing Excel workbooks
-    - Body: import the workbook (`cellar import <file> -o stores/<name>.rl`, re-run after any change); call `explain_cell` to answer why a cell has its value; call `preflight_edit` before any edit with every cell to change, with `block` meaning do not write and `review` meaning show the Warnings, offer the `apply-to-run` suggestion and ask first; after writing, re-import and call `find_smells`; Cellar is read-only and the agent applies edits with its own tools; Cellar checks structure, not business logic, and no Findings does not mean the workbook is correct
+    - Body: import the workbook (`node dist/cli/index.js import <file> -o stores/<name>.rl`, re-run after any change; every command is written as `node dist/cli/index.js <command>`, never `npx cellar`, which resolves to an unrelated npm package); call `explain_cell` to answer why a cell has its value; call `preflight_edit` before any edit with every cell to change, with `block` meaning do not write and `review` meaning show the Warnings, offer the `apply-to-run` suggestion and ask first; after writing, re-import and call `find_smells`; Cellar is read-only and the agent applies edits with its own tools; Cellar checks structure, not business logic, and no Findings does not mean the workbook is correct
     - Run `npm test` and commit the file
-    - _Requirements: 21.4, 21.5, 21.6, 21.7, 22.1_
+    - _Requirements: 21.4, 21.5, 21.6, 21.7, 21.8, 22.1_
 
 - [ ] 18. Final checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
@@ -306,7 +306,7 @@ _Requirements: 23.1, 23.2, 23.3, 23.4_
 
 ## Notes
 
-- Tests are limited to `test/golden/smells.test.ts` and the fifteen tests of `test/preflight/preflight.test.ts` (eleven Warning codes, three Verdicts and one unchanged-Store assertion). They are required, not optional.
+- Tests are limited to `test/golden/smells.test.ts` and the sixteen tests of `test/preflight/preflight.test.ts` (twelve Warning codes, three Verdicts and one unchanged-Store assertion). They are required, not optional.
 - The Correctness Properties in the design have no tests of their own. They are checked by the golden test, the preflight tests and the command checks written into the tasks.
 - The agent never creates the three demo workbooks, never marks Manual task A or Manual task B complete, and never edits `.kiro/settings/`.
 - Regenerated stores are committed only after every committed store has been re-imported and verified (task 2.2).
