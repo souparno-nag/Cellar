@@ -102,3 +102,50 @@ describe('preflight changes, plugs and verdict', () => {
     expect(report.verdict).toBe('review');
   });
 });
+
+// Run and cycle tests (stages 6 and 7).
+// Property 17: Runs are broken or fixed according to the neighbours' agreement.
+// Property 18: Edits that close a loop, alone or together, give creates-cycle.
+// **Validates: Requirements 17.2, 17.3, 17.4, 17.7**
+describe('preflight runs and cycles', () => {
+  it('breaks-run: B3 =A4 inside the run warns and suggests the whole run', async () => {
+    const { runner, queries } = await runFixture();
+    const report = await preflightEdits(runner, queries, [{ cell: 'Data!B3', formula: '=A4' }]);
+    const w = report.warnings.filter((x) => x.code === 'breaks-run');
+    expect(w).toHaveLength(1);
+    expect(w[0].cell).toBe('Data!B3');
+    expect(w[0].severity).toBe('high');
+    expect(report.suggestions).toHaveLength(1);
+    expect(report.suggestions[0].code).toBe('apply-to-run');
+    expect(report.suggestions[0].cells).toEqual(['B1', 'B2', 'B3', 'B4', 'B5', 'B6'].map((c) => `Data!${c}`));
+  });
+
+  it('fixes-run: editing the odd B3 to match its neighbours reports info', async () => {
+    const { runner, queries } = await runFixture(undefined, 3);
+    const report = await preflightEdits(runner, queries, [{ cell: 'Data!B3', formula: '=A3' }]);
+    const w = report.warnings.filter((x) => x.code === 'fixes-run');
+    expect(w).toHaveLength(1);
+    expect(w[0].cell).toBe('Data!B3');
+    expect(w[0].severity).toBe('info');
+    expect(report.warnings.some((x) => x.code === 'breaks-run')).toBe(false);
+    expect(report.suggestions).toEqual([]);
+  });
+
+  it('creates-cycle: A1 =B1 when B1 already reads A1', async () => {
+    const { runner, queries } = await runFixture();
+    const report = await preflightEdits(runner, queries, [{ cell: 'Data!A1', formula: '=B1' }]);
+    const w = report.warnings.filter((x) => x.code === 'creates-cycle');
+    expect(w.map((x) => x.cell)).toEqual(['Data!A1']);
+    expect(report.verdict).toBe('block');
+  });
+
+  it('creates-cycle: two edits that close a loop together both warn', async () => {
+    const { runner, queries } = await runFixture();
+    const report = await preflightEdits(runner, queries, [
+      { cell: 'Data!A1', formula: '=B2' },
+      { cell: 'Data!B2', formula: '=A1' },
+    ]);
+    const w = report.warnings.filter((x) => x.code === 'creates-cycle');
+    expect(w.map((x) => x.cell).sort()).toEqual(['Data!A1', 'Data!B2']);
+  });
+});

@@ -44,11 +44,12 @@ async function loadSheet(name: string, cells: Record<string, Spec>, ref: string)
  * A sheet `Data` with inputs A1:A6 and a run B1:B6 of `=A<n>`. When `plugRow` is given, that B cell
  * is a typed number instead of a formula.
  */
-export async function runFixture(plugRow?: number): Promise<PreflightFixture> {
+export async function runFixture(plugRow?: number, oddRow?: number): Promise<PreflightFixture> {
   const cells: Record<string, Spec> = {};
   for (let r = 1; r <= 6; r++) {
     cells[`A${r}`] = { v: r };
-    cells[`B${r}`] = r === plugRow ? { v: 99 } : { f: `A${r}`, v: r };
+    cells[`B${r}`] =
+      r === plugRow ? { v: 99 } : r === oddRow ? { f: `A${r + 1}`, v: r + 1 } : { f: `A${r}`, v: r };
   }
   return loadSheet('Data', cells, 'A1:B6');
 }
