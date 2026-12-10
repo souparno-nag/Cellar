@@ -49,7 +49,7 @@
 
 - Trace and impact dropped from 22-24 s to about 1.8 s but are still over 1 s. The remaining time is mostly opening the store, not the traversal. Measured on `timing.rl`: `NodeRunner` open (read-only) 1344 ms; 1,000 direct hop queries 80 ms; 1,000 range hop queries 59 ms. The 2,500-level traversal is therefore about 0.3 s, and Node start-up is about 0.2 s. No change to the traversal can bring the CLI under 1 s while the open costs 1.3 s. A decision is needed on the limit, on what the open is doing (the whole graph is held in memory), or on measuring query time separately from open time.
 - Import time split (one process, same workbook, two runs, ms): read 0, parse 55, derive 84, build 33, load 3300. Load is about 94% of the import. The loader was not changed.
-## Gate run, 2026-12-10 (Requirement 20, in progress)
+## Gate run, 2026-12-10 (Requirement 20)
 
 Gate_Workbooks: `samples/budget.xlsx` and `samples/edge-cases.xlsx` (authored), and the Enron files `lynn_blair_000_1_1.pst.152.xls`, `brad_mckay_000_1_1.pst.11.xls` and `theresa_staab_000_1_1.pst.156.xls`. theresa_staab replaces `scott_neal_000_1_1.pst.752.xls`, which was used in the first run, because it is the file that found the defined-name bug below. Enron stores are in `data/stores/` (not committed). All five were imported with the store checkpoint below in place.
 
@@ -93,15 +93,46 @@ Built CLI, one process per run, 5 runs, median. Same cells as the first run.
 - Formula text: for every sampled cell, the stored formula equals the formula SheetJS reads from the source file (50 of 50).
 - Precedents: each sampled cell's precedent list was read against its formula by eye. All 50 match the references in the formula, including cross-sheet reads (lynn `Page 2!F6` reading `July!B$1` and `July!B$2`), sheet names with `''` and double spaces (edge-cases `P&L 2001!B2`, theresa `Enron  Wire!E37` reading `'CIG  WKST'!$A$2`), a defined name (budget `Monthly!C8` reading `TaxRate` as `Inputs!B1`), ranges and unions.
 - budget `Summary!B4 = MAX(Monthly!D:D)` reads `Monthly!D1:D14`. Cellar clips whole columns to the used range (Requirement 6.3). Excel's Trace Precedents shows the whole column, so the two differ on display only.
-- **Not done:** the comparison with the spreadsheet application's Trace Precedents (gate step 3). The check above compares Cellar with the formula text in the file, not with Excel or LibreOffice. This step is the user's.
+
+### Check against a spreadsheet application (gate step 3)
+
+The user did not run Trace Precedents by hand. Instead, the same 50 cells were checked against LibreOffice 7.3.7.2, driven headless through its Python UNO API. Each source file was opened hidden and read-only, with link updates and macros off, and never saved.
+
+- Method: for each sampled cell, LibreOffice's own parsed formula tokens (`XFormulaTokens.getTokens()`) give its direct references, with relative offsets resolved against the cell and the real sheet of each reference. Defined names are resolved through LibreOffice's `NamedRanges` to the cells they refer to. Both sides are expanded to sets of cells and compared. This is LibreOffice's parser, independent of SheetJS and Cellar, and it is the reference data its Detective draws arrows from. It is not the on-screen Trace Precedents, and it is not Excel.
+- `XFormulaQuery.queryPrecedents` was tried first and rejected. It returns the queried cell along with its precedents, and it reports references to other sheets on the current sheet (`Inputs!$B$2` came back as `Monthly!B2`).
+- Result: 50 of 50 match (budget, edge-cases, lynn, brad and theresa each 10 of 10).
+  - budget `Summary!B4 = MAX(Monthly!D:D)`: LibreOffice gives `Monthly!D1:D1048576`, and Cellar gives the used part, `Monthly!D1:D14`. This counts as a match (Requirement 6.3).
+  - edge-cases `INDIRECT("B1")`: neither side has a precedent. `OFFSET(B1,1,0)`: both have `B1`.
+  - lynn `July!AA102`: LibreOffice reads the formula as `'file:///U:/MKT/OMA/SUMAUG00.XLS'#$Aug.T45`, a link to another workbook. Cellar has no precedent. This confirms finding 1.
+- Negative control: with one precedent removed from a Cellar list and one range widened, the check reported both as DIFF (8 of 10).
+- The check script was ad hoc and is not in the repository.
+
+### Trace and impact on the other gate workbooks (gate step 4)
+
+Built CLI, median of 5 runs. Targets: the formula with the highest `level`, and the input with the most direct readers.
+
+| Store | Trace | Impact | Limit |
+|---|---|---|---|
+| budget | `Summary!B5` 80 ms (43 rows) | `Inputs!B1` 81 ms (29 rows) | 1 s, pass |
+| edge-cases | `P&L 2001!B10` 78 ms (5 rows) | `Bob's Data!B2` 74 ms (8 rows) | 1 s, pass |
+| brad_mckay 11 | `Sheet1!D27` 85 ms (55 rows) | `Sheet1!D10` 82 ms (51 rows) | 1 s, pass |
+| theresa_staab 156 | `Enron  Wire!G21` 118 ms (245 rows) | `CIG  WKST!K68` 109 ms (121 rows) | 1 s, pass |
+| lynn_blair 152 | `July!AC16` 237 ms (777 rows) | `July!B1` 190 ms (81 rows) | 1 s, pass |
 
 ### Findings
 
-1. **Links to other workbooks are labelled `broken-ref`, not `external` (lynn, 22 cells).** Every one refers to a sheet that is not in the workbook (`Aug!T43` to `Aug!T48`, `June!$AA$47`, `'OGE '!$R$47`, `Tenaska!$R$46`, `Texaco!$R$48` and others), and every one has a non-error cached value (for example `July!AA102 = Aug!T45`, cached 185.9). That pattern points to links to another workbook whose book prefix SheetJS drops in `.xls` files. Cellar creates no READS for them either way, so nothing is guessed; only the reason code is wrong. **Accepted for now.** It goes in the README's limitations when the README is written (a later spec).
+1. **Links to other workbooks are labelled `broken-ref`, not `external` (lynn, 22 cells).** LibreOffice shows the full link, for example `'file:///U:/MKT/OMA/SUMAUG00.XLS'#$Aug.T45`. Every one refers to a sheet that is not in the workbook (`Aug!T43` to `Aug!T48`, `June!$AA$47`, `'OGE '!$R$47`, `Tenaska!$R$46`, `Texaco!$R$48` and others), and every one has a non-error cached value (for example `July!AA102 = Aug!T45`, cached 185.9). SheetJS drops the book prefix when it reads these `.xls` links. Cellar creates no READS for them either way, so nothing is guessed; only the reason code is wrong. **Accepted for now.** It goes in the README's limitations when the README is written (a later spec).
 2. **theresa_staab's 6 broken-ref cells are genuine.** Each formula contains a literal `#REF!` (for example `Renegade Invoice!H119 = ROUND(#REF!*-#REF!,0)`).
 3. **Timing:** after the checkpoint, trace and impact on lynn pass with about 760 ms to spare. lynn's import (3.19 s) fails its 2 s limit, and the cause is the row load (2.5 s), not the checkpoint.
 
-### Still open before the gate passes
+### Gate status
 
-- The user's Trace Precedents check in the spreadsheet application.
-- A decision on lynn's import time (3.19 s against 2 s).
+| Step | Status |
+|---|---|
+| 1. Five Gate_Workbooks | done |
+| 2. Each imports, counts and Parse_Coverage plausible | done; all five import. lynn's import takes 3.19 s against the 2 s limit |
+| 3. Sampled precedents match a spreadsheet application | done against LibreOffice's parsed formulas (50 of 50); Excel and the on-screen Trace Precedents were not used |
+| 4. Trace and impact under 1 s on every workbook | done; 74 to 237 ms |
+| 5. Failures recorded | done |
+
+Not passed yet. lynn's import misses the 2 s limit (Requirement 13.9) because loading the rows takes 2.5 s. This needs a decision: speed up the loader, or change the limit.
