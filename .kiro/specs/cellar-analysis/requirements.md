@@ -209,7 +209,7 @@ Decisions carried in from the owner and from Core:
 5. THE sheet `Costs` SHALL have headers in row 1: `Month`, `Cost of goods`, `Labour`, `Total costs`, `Tax provision` in columns A to E. Rows 2 to 37 SHALL hold month labels `M01` to `M36` in column A; `B` is `=(Revenue!B2+Revenue!D2)*Assumptions!$B$4`; `C` is the typed number 1800 in every row; `D` is `=B2+C2`; `E` is `=(Revenue!F2-D2)*Assumptions!$B$5`; each formula filled down from row 2 to row 37.
 6. THE sheet `P&L` SHALL have the labels `Line`, `Revenue`, `Costs`, `Operating profit`, `Tax`, `Net profit` in column A at rows 1, 2, 3, 4, 6 and 7, with row 5 left blank, and the labels `2025`, `2026`, `2027` as text in `B1`, `C1`, `D1`. Revenue in row 2 SHALL be `B2` `=SUM(Revenue!F2:F13)`, `C2` `=SUM(Revenue!F14:F25)`, `D2` `=SUM(Revenue!F26:F37)`. Costs in row 3 SHALL be `B3` `=SUM(Costs!D2:D13)`, `C3` `=SUM(Costs!D14:D25)`, `D3` `=SUM(Costs!D26:D37)`. Row 4 SHALL be `=B2-B3` filled across to `D4`. Row 6 SHALL be `=B4*Assumptions!$B$5` filled across to `D6`. Row 7 SHALL be `=B4-B6` filled across to `D7`.
 7. THE sheet `Summary` SHALL hold labels in column A and formulas in column B: row 1 `Metric` and `Value`; `B2` `=SUM('P&L'!B2:D2)` labelled `Total revenue`; `B3` `=SUM('P&L'!B7:D7)` labelled `Total net profit`; `B4` `=B3/B2` labelled `Net margin`; `B5` `=AVERAGE(Revenue!F2:F37)` labelled `Average monthly revenue`; `B6` `=MAX(Revenue!F2:F37)` labelled `Peak month revenue`.
-8. THE Lemonade_Clean SHALL contain about 309 formula cells and no numeric literal inside any formula other than 0 and 1, and SHALL be saved as `.xlsx` from a spreadsheet application so that cached values exist.
+8. THE Lemonade_Clean SHALL contain exactly 308 formula cells (180 on `Revenue`, 108 on `Costs`, 15 on `P&L`, 5 on `Summary`) and no numeric literal inside any formula other than 0 and 1, and SHALL be saved as `.xlsx` from a spreadsheet application so that cached values exist.
 9. THE Lemonade_Workbook SHALL be a copy of the Lemonade_Clean, saved under the name `lemonade.xlsx`, with the five errors of criterion 10 applied and saved with cached values.
 10. THE Answer_Key SHALL list these planted errors, to be applied to the Lemonade_Workbook only: (1) `P&L!D2` changed from `=SUM(Revenue!F26:F37)` to `=SUM(Revenue!F26:F34)`, expected `range-stops-short` on `P&L!D2` with `Revenue!F35` left out; (2) `Revenue!C20` replaced by the typed number equal to its displayed value in the Lemonade_Clean, expected `hardcoded-in-formula-run` on `Revenue!C20`; (3) `Revenue!E25` changed from `=D25*Assumptions!$B$8` to `=D26*Assumptions!$B$8`, expected `inconsistent-formula` on `Revenue!E25`; (4) `Costs!E2`, `Costs!E3`, `Costs!E4`, `P&L!B6`, `P&L!C6` and `P&L!D6` changed so that `Assumptions!$B$5` is replaced by the typed number `0.25`, expected one `repeated-constant` Finding with `cell` `Costs!E2` and evidence listing all six cells; (5) `Costs!B15` changed from `...*Assumptions!$B$4` to `...*Assumptions!$B$9`, expected `reads-blank-or-text` on `Costs!B15` with target `Assumptions!B9`, and also `inconsistent-formula` on `Costs!B15`.
 11. THE RR_Workbook SHALL contain one sheet named `Debt`. Row 29 SHALL hold the headers `Country`, `Below 30%`, `30-60%`, `60-90%`, `Above 90%` in columns A to E. Rows 30 to 49 SHALL hold 20 country names in column A and typed numbers in columns B to E, with the five countries `Australia`, `Austria`, `Belgium`, `Canada` and `Denmark` in rows 45 to 49. Row 50 SHALL be blank. Row 51 SHALL hold the label `Average` in `A51` and the formulas `=AVERAGE(B30:B44)`, `=AVERAGE(C30:C44)`, `=AVERAGE(D30:D44)` and `=AVERAGE(E30:E44)` in `B51` to `E51`. The sheet SHALL contain no other formulas.
@@ -259,7 +259,7 @@ Decisions carried in from the owner and from Core:
 2. IF the Preflight_Report contains a Warning with code `invalid-formula`, `unresolved-reference`, `broken-reference`, `unknown-cell` or `creates-cycle`, THEN THE Preflight SHALL set the Verdict to `block`.
 3. IF the Verdict is not `block` and the Preflight_Report contains a Warning with severity `high`, THEN THE Preflight SHALL set the Verdict to `review`.
 4. IF the Preflight_Report contains neither a blocking Warning nor a high-severity Warning, THEN THE Preflight SHALL set the Verdict to `ok`.
-5. THE Preflight SHALL assign severity `high` to `formula-to-value`, `plug-will-not-update` and `breaks-run`, severity `medium` to `range-changes` and `reads-blank-or-text`, and severity `info` to `fixes-run`.
+5. THE Preflight SHALL assign severity `high` to `formula-to-value`, `plug-will-not-update` and `breaks-run`, severity `medium` to `range-changes`, `reads-blank-or-text` and `untraceable-formula`, and severity `info` to `fixes-run`.
 6. THE Preflight SHALL assign severity `high` to each blocking Warning code.
 7. THE Preflight SHALL cap `changes.outputs` and each list of cells in `warnings` and `suggestions` at 50 entries.
 8. WHEN entries were dropped from any capped list in the Preflight_Report because more than 50 entries existed, THE Preflight SHALL set `truncated` to true on the Preflight_Report.
@@ -278,11 +278,12 @@ Decisions carried in from the owner and from Core:
 3. WHEN a proposed formula cannot be tokenized or has unbalanced parentheses, THE Preflight SHALL add a Warning with code `invalid-formula`.
 4. WHEN a proposed formula uses a defined name that does not exist, or a sheet that does not exist, THE Preflight SHALL add a Warning with code `unresolved-reference` that names the missing name or sheet.
 5. WHEN a proposed formula contains `#REF!` in place of a reference, THE Preflight SHALL add a Warning with code `broken-reference`.
-6. WHEN any Edit produces a Warning under criteria 1, 3, 4 or 5, THE Preflight SHALL skip the checks of criteria 8 and 9 and of Requirement 17 for that Edit, and SHALL keep the Warnings of the other Edits.
+6. WHEN any Edit produces a Warning under criteria 1, 3, 4 or 5, THE Preflight SHALL treat that Edit as invalid, SHALL skip the checks of criteria 8, 9 and 11 and of Requirement 17 for it, and SHALL keep the Warnings of the other Edits.
 7. WHEN any Edit produces Warnings under criteria 1, 3, 4 or 5, THE Preflight SHALL keep every Warning produced for that Edit by those criteria, so that the user can fix them in one pass.
-8. WHEN all Edits are valid, THE Preflight SHALL compute `changes` with the Traversal_Module over all edited cells: the count of dependent cells, the dependents that no other cell reads (outputs) and the largest step count.
+8. THE Preflight SHALL compute `changes` with the Traversal_Module over the valid edited cells: the count of dependent cells, the dependents that no other cell reads (outputs) and the largest step count.
 9. WHEN an Edit sets a value on a Cell whose `kind` is `formula`, THE Preflight SHALL add a Warning with code `formula-to-value` for that Cell.
 10. WHEN an Edit sets a value or formula on a Cell with no dependents, THE Preflight SHALL report `changes.cells` as 0.
+11. WHEN a valid proposed formula contains a dynamic, 3D, external, table or spill reference, THE Preflight SHALL add a Warning with code `untraceable-formula` and severity `medium` that names the construct and states that its targets are not included in the checks.
 
 ### Requirement 17: Preflight checks 4 to 8
 
@@ -305,7 +306,7 @@ Decisions carried in from the owner and from Core:
 
 #### Acceptance Criteria
 
-1. THE test suite SHALL contain one test for each Warning code: `unknown-cell`, `invalid-formula`, `unresolved-reference`, `broken-reference`, `formula-to-value`, `plug-will-not-update`, `breaks-run`, `fixes-run`, `creates-cycle`, `range-changes` and `reads-blank-or-text`.
+1. THE test suite SHALL contain one test for each Warning code: `unknown-cell`, `invalid-formula`, `unresolved-reference`, `broken-reference`, `formula-to-value`, `plug-will-not-update`, `breaks-run`, `fixes-run`, `creates-cycle`, `range-changes`, `reads-blank-or-text` and `untraceable-formula`.
 2. THE test suite SHALL contain one test for each Verdict: `block`, `review` and `ok`.
 3. THE preflight tests SHALL build their workbooks from small in-memory SheetJS workbooks, use `Database.open(':memory:')`, and create no files.
 4. THE preflight tests SHALL include one assertion that the Store contents are unchanged after Preflight runs.
@@ -326,6 +327,7 @@ Decisions carried in from the owner and from Core:
 7. IF a tool call fails because a cell does not exist or an input is invalid, THEN THE Cellar_MCP_Server SHALL return an MCP tool error result with a message that names the problem, and SHALL keep running.
 8. THE Cellar_MCP_Server SHALL add `@modelcontextprotocol/sdk` and `zod` to `package.json` and SHALL need no API key.
 9. THE Cellar_MCP_Server SHALL import the same Traversal_Module, Smell_Runner and Preflight code as the CLI, and SHALL NOT use `impact.cypher`.
+10. THE Cellar_MCP_Server SHALL open the Store read-only for each tool call and SHALL NOT keep a connection between calls, so that a tool call made after the workbook is re-imported reads the new Store.
 
 ### Requirement 20: MCP tool contracts
 
@@ -362,6 +364,7 @@ Decisions carried in from the owner and from Core:
 5. THE Skill_File SHALL follow the build guide's template: import the workbook, call `explain_cell` to answer why a cell has its value, call `preflight_edit` before any edit with the `block` and `review` handling, and re-import then call `find_smells` after writing.
 6. THE Skill_File SHALL state that Cellar checks structure and not business logic, and that no Findings does not mean the workbook is correct.
 7. THE Skill_File SHALL state that Cellar is read-only and that the agent applies edits with its own tools.
+8. THE Skill_File SHALL give every Cellar command as `node dist/cli/index.js <command>` and SHALL NOT use `npx cellar`, because `npx cellar` resolves to an unrelated package of that name on the npm registry.
 
 ### Requirement 22: Core protection and records
 
