@@ -15,7 +15,7 @@ Key decisions, with the reason for each:
 | Preflight logic lives in `src/core/preflight/` and takes only a `Runner`, query text and the existing tokenizer and resolver | The CLI and the MCP server share it, and it passes the no-Node-imports check (Req 14.9, 22.2). |
 | Core code never reads files. Query text is passed in by a Node-side loader in `src/cli/query-files.ts` | `src/core` imports no Node built-ins. |
 | `inconsistent-formula` has a Run_Qualification_Gate defined as "anchored run" (see Smell queries) | The requirements name the gate but do not define it. This definition removes alternating patterns and three-cell runs, which the build guide's sketch flags wrongly. |
-| `.mcp.json` starts Cellar with `node dist/cli/index.js mcp ./stores/lemonade.rl` | A package cannot be started by `npx cellar` from its own root without being linked, and `dist/` is built by `npm run build`. This is the same program as `cellar mcp`. The owner may prefer `npx cellar`; the change is one line. |
+| `.mcp.json` starts Cellar with `node dist/cli/index.js mcp ./stores/lemonade.rl` | A package cannot be started by `npx cellar` from its own root without being linked, and `dist/` is built by `npm run build`. This is the same program as `cellar mcp`. `npx cellar` must not be used: it resolves to an unrelated npm package named `cellar` (Req 21.8). |
 | A Warning may carry extra optional keys (`cells`, `stops_counted`, `starts_counted`) | Req 15.1 caps "each list of cells in warnings", so warnings do carry lists. The listed keys are a superset of the required ones. |
 | `apply-to-run` lists every Cell of the Run, including the edited Cell | Req 17.2 says "every Cell of the Run". The build guide's example leaves the edited cell out. This follows the requirement. |
 
