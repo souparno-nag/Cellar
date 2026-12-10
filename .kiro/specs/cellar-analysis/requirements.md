@@ -30,6 +30,7 @@ Decisions carried in from the owner and from Core:
 - **Smell_Runner**: The component that loads every Smell_Query, runs the chosen ones and returns Findings.
 - **Run**: A column or row of formula cells with the same R1C1_Form, linked by DOWN or RIGHT relationships with `gap` 0.
 - **Plug**: A typed numeric Cell (`kind` `input`, `vtype` `n`) that sits directly between two formula Cells of the same Run.
+- **Run_Qualification_Gate**: A condition, `qualifies_vertical` for the DOWN orientation and `qualifies_horizontal` for the RIGHT orientation, that encodes the run-boundary exclusions of a Run. It holds independently of the neighbour conditions stated for a Smell.
 - **Sibling_Block**: A range in the same column, read by another formula, that starts at the cell directly after (or ends at the cell directly before) the range under test.
 - **Arith_Flag**: The Cell property `arith`. It is true on a formula Cell whose formula has at least one infix arithmetic operator (`+`, `-`, `*`, `/` or `^`) outside string literals, and false on every other formula Cell. Cells that are not formulas carry no `arith` property.
 - **Smells_Golden**: The Golden_Workbook `samples/golden/smells.xlsx` with `samples/golden/smells.expected.json`.
@@ -75,6 +76,7 @@ Decisions carried in from the owner and from Core:
 4. THE Graph_Builder SHALL set no Arith_Flag on Cells whose `kind` is not `formula`.
 5. THE Arith_Flag SHALL be the only importer change made by this spec.
 6. WHEN the Arith_Flag is added, THE project SHALL re-import every committed store in `stores/` with the new importer and commit the regenerated files.
+7. THE agent SHALL NOT commit the regenerated stores until every store in `stores/` has been re-imported with the new importer and verified to carry the Arith_Flag on its formula Cells.
 
 ### Requirement 3: Smell query files
 
@@ -102,6 +104,8 @@ Decisions carried in from the owner and from Core:
 3. THE inconsistent-formula Finding SHALL carry evidence with the Cell's formula, the neighbour's id and the neighbour's formula.
 4. WHEN a Cell is the first or last of a Run, or its neighbours differ from each other, THE inconsistent-formula Smell SHALL report no Finding for that Cell.
 5. WHEN the same Cell qualifies in both orientations, THE inconsistent-formula Smell SHALL report one Finding for that Cell.
+6. THE inconsistent-formula Smell SHALL report a Finding under criterion 1 only WHEN the Run_Qualification_Gate `qualifies_vertical` also holds for the Cell, in addition to the neighbour conditions of criterion 1.
+7. THE inconsistent-formula Smell SHALL report a Finding under criterion 2 only WHEN the Run_Qualification_Gate `qualifies_horizontal` also holds for the Cell, in addition to the neighbour conditions of criterion 2.
 
 ### Requirement 5: hardcoded-in-formula-run
 
@@ -224,7 +228,7 @@ Decisions carried in from the owner and from Core:
 2. WHEN `cellar smells stores/lemonade.rl` runs, THE Cellar_CLI SHALL report every planted error listed in the Answer_Key.
 3. WHEN `cellar smells stores/lemonade-clean.rl` runs, THE Cellar_CLI SHALL report none of the planted errors listed in the Answer_Key, and no other Finding.
 4. WHEN `cellar smells stores/rr-style.rl` runs, THE Cellar_CLI SHALL report `range-stops-short` on `Debt!B51`, `Debt!C51`, `Debt!D51` and `Debt!E51`.
-5. IF a demo workbook does not satisfy criteria 2 to 4, THEN THE agent SHALL record the discrepancy and the cause in `docs/spike-notes.md`, and the fix SHALL be made in the Smell_Query or in the workbook build instructions, and SHALL NOT be made by editing a workbook the user authored.
+5. IF a demo workbook does not satisfy criteria 2 to 4, THEN THE agent SHALL record the discrepancy and the cause in `docs/spike-notes.md`, and the fix SHALL be made in the Smell_Query or in the Answer_Key build instructions, which the user applies to regenerate the workbook.
 6. THE criteria of this requirement SHALL be verified by running the commands, not by an added test.
 
 ### Requirement 14: Preflight input and command
@@ -257,8 +261,9 @@ Decisions carried in from the owner and from Core:
 4. IF the Preflight_Report contains neither a blocking Warning nor a high-severity Warning, THEN THE Preflight SHALL set the Verdict to `ok`.
 5. THE Preflight SHALL assign severity `high` to `formula-to-value`, `plug-will-not-update` and `breaks-run`, severity `medium` to `range-changes` and `reads-blank-or-text`, and severity `info` to `fixes-run`.
 6. THE Preflight SHALL assign severity `high` to each blocking Warning code.
-7. THE Preflight SHALL cap `changes.outputs` and each list of cells in `warnings` and `suggestions` at 50 entries and SHALL set `truncated` to true on the Preflight_Report when any list is capped.
-8. WHEN the Preflight_Report is built twice from the same Store and the same Edits, THE Preflight SHALL produce identical reports.
+7. THE Preflight SHALL cap `changes.outputs` and each list of cells in `warnings` and `suggestions` at 50 entries.
+8. WHEN the length of any capped list in the Preflight_Report equals 50, THE Preflight SHALL set `truncated` to true on the Preflight_Report, whether or not entries were dropped.
+9. WHEN the Preflight_Report is built twice from the same Store and the same Edits, THE Preflight SHALL produce identical reports.
 
 ### Requirement 16: Preflight checks 1 to 3
 
@@ -272,9 +277,10 @@ Decisions carried in from the owner and from Core:
 4. WHEN a proposed formula uses a defined name that does not exist, or a sheet that does not exist, THE Preflight SHALL add a Warning with code `unresolved-reference` that names the missing name or sheet.
 5. WHEN a proposed formula contains `#REF!` in place of a reference, THE Preflight SHALL add a Warning with code `broken-reference`.
 6. WHEN any Edit produces a Warning under criteria 1, 3, 4 or 5, THE Preflight SHALL skip the later checks for that Edit and keep the Warnings of the other Edits.
-7. WHEN all Edits are valid, THE Preflight SHALL compute `changes` with the Traversal_Module over all edited cells: the count of dependent cells, the dependents that no other cell reads (outputs) and the largest step count.
-8. WHEN an Edit sets a value on a Cell whose `kind` is `formula`, THE Preflight SHALL add a Warning with code `formula-to-value` for that Cell.
-9. WHEN an Edit sets a value or formula on a Cell with no dependents, THE Preflight SHALL report `changes.cells` as 0.
+7. WHEN any Edit produces a Warning under criteria 1, 3, 4 or 5, THE Preflight SHALL keep only the first such Warning, in the order of those criteria, for that Edit and discard every other Warning for that Edit.
+8. WHEN all Edits are valid, THE Preflight SHALL compute `changes` with the Traversal_Module over all edited cells: the count of dependent cells, the dependents that no other cell reads (outputs) and the largest step count.
+9. WHEN an Edit sets a value on a Cell whose `kind` is `formula`, THE Preflight SHALL add a Warning with code `formula-to-value` for that Cell.
+10. WHEN an Edit sets a value or formula on a Cell with no dependents, THE Preflight SHALL report `changes.cells` as 0.
 
 ### Requirement 17: Preflight checks 4 to 8
 
@@ -326,15 +332,19 @@ Decisions carried in from the owner and from Core:
 #### Acceptance Criteria
 
 1. THE `explain_cell` tool SHALL take `cell` (string) and `max_steps` (integer, default 6), and SHALL return the precedents nearest first with, for each, its id, step count, kind, formula, value, row label and column label, plus a one-line derivation of the cell naming its formula, its cached value and its direct precedents with their labels.
-2. THE `explain_cell` tool SHALL return at most 100 precedents and SHALL include `truncated: true` when more exist.
-3. THE `blast_radius` tool SHALL take `cells` (list of strings), and SHALL return the count of dependents, the outputs reached, and the first 50 dependents with their step counts, and SHALL include `truncated: true` when more than 50 dependents exist.
-4. THE `find_smells` tool SHALL take `only` (optional list of smell names) and `min_severity` (optional, one of the Severity_Order values), and SHALL return at most 100 Findings in the sort order of Requirement 11, and SHALL include `truncated: true` when more exist.
+2. THE `explain_cell` tool SHALL return at most 100 precedents.
+3. THE `blast_radius` tool SHALL take `cells` (list of strings), and SHALL return the count of dependents, the outputs reached, and the first 50 dependents with their step counts.
+4. THE `find_smells` tool SHALL take `only` (optional list of smell names) and `min_severity` (optional, one of the Severity_Order values), and SHALL return at most 100 Findings in the sort order of Requirement 11.
 5. THE `preflight_edit` tool SHALL take `edits`, a list of objects each with `cell` and exactly one of `formula` or `value`, and SHALL return the Preflight_Report of Requirement 15.
 6. THE description of each tool SHALL be written as an instruction to the agent that says when to call the tool.
 7. THE description of `preflight_edit` SHALL state the Agent_Contract: call before editing any cell of this workbook; if the Verdict is not `ok`, show the Warnings to the user before writing; after writing, re-import the workbook and call `find_smells` to confirm nothing new appeared.
 8. THE tool results SHALL be JSON text content.
 9. IF `min_severity` is given, THEN THE `find_smells` tool SHALL return only Findings at that severity or higher in the Severity_Order.
 10. IF a name in `only` is not a known smell, THEN THE `find_smells` tool SHALL return a tool error that lists the known smells.
+11. IF both `only` and `min_severity` are given, THEN THE `find_smells` tool SHALL return the intersection: only Findings of the named smells that are also at or above the given severity.
+12. WHEN the `explain_cell` precedents list reaches 100 entries, THE `explain_cell` tool SHALL include `truncated: true`, whether or not precedents were dropped.
+13. WHEN the `blast_radius` dependents list reaches 50 entries, THE `blast_radius` tool SHALL include `truncated: true`, whether or not dependents were dropped.
+14. WHEN the `find_smells` Findings list reaches 100 entries, THE `find_smells` tool SHALL include `truncated: true`, whether or not Findings were dropped.
 
 ### Requirement 21: MCP registration and skill file
 
@@ -362,6 +372,7 @@ Decisions carried in from the owner and from Core:
 4. THE AI_Use_Log SHALL gain an entry at the end of M3 and an entry at the end of M4.
 5. THE project SHALL add no tests beyond those listed in Requirements 10 and 18.
 6. THE project SHALL make one commit per task, with the task's work committed before the task is marked complete.
+7. WHEN a task finishes, THE agent SHALL run `npm test`, and THE agent SHALL NOT mark the task complete until `npm test` has run and passed, except for the manual tasks owned by the user.
 
 ### Requirement 23: Manual MCP demo check
 
