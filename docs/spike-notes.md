@@ -49,3 +49,47 @@
 
 - Trace and impact dropped from 22-24 s to about 1.8 s but are still over 1 s. The remaining time is mostly opening the store, not the traversal. Measured on `timing.rl`: `NodeRunner` open (read-only) 1344 ms; 1,000 direct hop queries 80 ms; 1,000 range hop queries 59 ms. The 2,500-level traversal is therefore about 0.3 s, and Node start-up is about 0.2 s. No change to the traversal can bring the CLI under 1 s while the open costs 1.3 s. A decision is needed on the limit, on what the open is doing (the whole graph is held in memory), or on measuring query time separately from open time.
 - Import time split (one process, same workbook, two runs, ms): read 0, parse 55, derive 84, build 33, load 3300. Load is about 94% of the import. The loader was not changed.
+## Gate run, 2026-12-10 (Requirement 20, partial)
+
+Gate_Workbooks chosen by the user: `samples/budget.xlsx`, `samples/edge-cases.xlsx`, and the Enron files `lynn_blair_000_1_1.pst.152.xls`, `brad_mckay_000_1_1.pst.11.xls` and `scott_neal_000_1_1.pst.752.xls`. All five were re-imported from `348a76c`, which includes the fixes for numeric defined-name values (`ef1960a`) and sheet-scoped Name ids (`348a76c`). Enron stores are in `data/stores/` (not committed).
+
+### Imports
+
+| Workbook | Sheets | Cells | Formulas | Ranges | Names | Parse_Coverage | Untraceable | Wall |
+|---|---|---|---|---|---|---|---|---|
+| budget | 3 | 72 | 44 | 4 | 1 | 100.0% | none | 0.30 s |
+| edge-cases | 2 | 29 | 10 | 2 | 0 | 80.0% | dynamic 2 | 0.28 s |
+| lynn_blair 152 | 5 | 7,202 | 1,398 | 216 | 21 | 98.4% | broken-ref 22 | 2.80 s |
+| brad_mckay 11 | 16 | 164 | 62 | 17 | 0 | 100.0% | none | 0.32 s |
+| scott_neal 752 | 2 | 2,022 | 568 | 35 | 1 | 99.3% | broken-ref 4 | 0.98 s |
+
+- lynn went from 14 names and 212 ranges before the scope fix to 21 and 216. Same-named names on different sheets are now separate nodes, each with its own REFERS_TO target.
+- lynn's import (2.80 s) is over the 2 s limit. The other four are under it.
+
+### Trace and impact timing on lynn
+
+Built CLI, one process per run, 5 runs, median.
+
+| Command | Median | Runs (ms) | Rows | Limit | Result |
+|---|---|---|---|---|---|
+| `trace July!AC16` (a level-9 formula, the deepest) | 1036 ms | 1031, 1033, 1036, 1041, 1051 | 777 | 1 s | FAIL (by 36 ms) |
+| `impact July!B1` (the input with most direct readers, 24) | 996 ms | 991, 993, 996, 999, 1001 | 81 | 1 s | pass (by 4 ms) |
+| `query 'RETURN 1 AS x'` (start-up and open only) | 980 ms | 979, 980, 980, 986, 996 | 1 | n/a | n/a |
+
+- The traversal itself takes 16 to 56 ms. Node start-up plus the read-only open of a 12.9 MB store takes about 980 ms. This matches the Timing_Check finding: the open, not the query, decides whether the 1 s limit is met.
+
+### Spot check of sampled cells
+
+`scripts/sample-formulas.ts <store> -n 10 --seed 1` on all five stores (50 cells).
+
+- Formula text: for every sampled cell, the stored formula equals the formula SheetJS reads from the source file (50 of 50).
+- Precedents: each sampled cell's precedent list was read against its formula by eye. All 50 match the references in the formula, including cross-sheet reads (`Page 2!F6` reading `July!B$1` and `July!B$2`), quoted sheet names with `''` (`edge-cases` `P&L 2001!B2`), a defined name (`budget` `Monthly!C8` reading `TaxRate` as `Inputs!B1`), ranges and unions.
+- `budget` `Summary!B4 = MAX(Monthly!D:D)` reads `Monthly!D1:D14`. Cellar clips whole columns to the used range (Requirement 6.3). Excel's Trace Precedents shows the whole column, so the two differ on display only.
+- **Not done:** the comparison with the spreadsheet application's Trace Precedents (gate step 3). The agent cannot run it. The check above compares Cellar with the formula text in the file, not with Excel. This step is still the user's.
+
+### Findings
+
+1. **Links to other workbooks are labelled `broken-ref`, not `external` (lynn, 22 cells).** Every one refers to a sheet that is not in the workbook (`Aug!T43` to `Aug!T48`, `June!$AA$47`, `'OGE '!$R$47`, `Tenaska!$R$46`, `Texaco!$R$48` and others), and every one has a non-error cached value (for example `July!AA102 = Aug!T45`, cached 185.9). That pattern points to links to another workbook whose book prefix SheetJS drops in `.xls` files. Cellar creates no READS for them, so nothing is guessed, but the reason code is wrong. Fixing it would mean reading the external-book records from the `.xls` file. Not fixed; needs a decision.
+2. **scott_neal's 4 broken-ref cells are genuine.** Their formulas contain `#REF!` (for example `unvested!B3 = +G14+G22+#REF!`). The reason code is correct.
+3. **Timing:** lynn's import (2.80 s) and trace (1036 ms) are just over their limits. Impact (996 ms) is just under. The fixed cost of start-up and open (about 980 ms) is the cause.
+
