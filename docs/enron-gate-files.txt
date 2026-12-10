@@ -11,7 +11,7 @@ nuix/bill_williams_iii_000_1_1.pst.93.xls	4e3b3cffa68ab1028f8d108ad28dc8039c3ffb
 nuix/jonathan_mckay_001_1_1.pst.114.xls	d5da18b06502af33101455ca92a592ac2f4bc6b5837fb4dd019071cf690329a8	ok; formulas=0; parse_coverage=n/a (no formulas)
 nuix/darrell_schoolcraft_000_1_1_1.pst.593.xls	cd948e5702789207a88618ccdfb33359125658be8df190818ba4ff58e7cd51fd	ok; formulas=0; parse_coverage=n/a (no formulas)
 nuix/darron_c_giron_002_1_1_1.pst.153.xls	ed0ca5bd161b13da9cf9c1b14065f6e9700a546c9c2e471f8302b043da9c7f57	ok; formulas=0; parse_coverage=n/a (no formulas)
-nuix/theresa_staab_000_1_1.pst.156.xls	5186a312db22c323ab2e5447617c16934483bd9ae448b680087a3478937239ee	IMPORT ERROR: Import failed at stage "build": n.refersTo.trim is not a function
+nuix/theresa_staab_000_1_1.pst.156.xls	5186a312db22c323ab2e5447617c16934483bd9ae448b680087a3478937239ee	ok; formulas=369; parse_coverage=98.4% (re-imported after fix for numeric name refs)
 nuix/scott_neal_000_1_1.pst.695.xls	af3ead71fe3504bcacc81cef7685fb1a99c53340d82bc0e5c0ae4732a8550bab	ok; formulas=589; parse_coverage=99.3%
 nuix/scott_neal_000_1_1.pst.752.xls	aea50820283432a46cdb49b94e39de53c648e33691a4d760a4ca8aae128a432f	ok; formulas=568; parse_coverage=99.3%
 nuix/darrell_schoolcraft_000_1_1_1.pst.429.xls	bc80dfe2c79bd604bd3cbc36179a4b0b779937b5ea3d595e7c3d960d05f1f5cc	ok; formulas=0; parse_coverage=n/a (no formulas)

@@ -89,7 +89,8 @@ export function parseWorkbook(bytes: Uint8Array | ArrayBuffer, fileName: string)
   const names: DefinedName[] = (wb.Workbook?.Names ?? []).map((n) => ({
     name: n.Name,
     scope: typeof n.Sheet === 'number' ? (wb.SheetNames[n.Sheet] ?? null) : null,
-    refersTo: n.Ref,
+    // .xls files can store a name's value as a number (e.g. hidden _Order1 = 255).
+    refersTo: String(n.Ref),
   }));
 
   return { fileName, sheets, names };
