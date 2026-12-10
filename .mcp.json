@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "cellar": {
+      "command": "node",
+      "args": ["dist/cli/index.js", "mcp", "./stores/lemonade.rl"]
+    },
+    "relate": {
+      "command": "relate",
+      "args": ["serve", "--mcp", "stdio", "--database", "./stores/lemonade.rl", "--read-only"]
+    }
+  }
+}
