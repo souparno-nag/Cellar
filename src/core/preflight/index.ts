@@ -3,6 +3,8 @@ import type { Runner } from '../runner.js';
 import { computeChanges, formulaToValue } from './blast.js';
 import { findCycles } from './cycles.js';
 import { findPlugs } from './plugs.js';
+import { findRangeChanges } from './ranges.js';
+import { findBlankOrText } from './reads.js';
 import { findRuns } from './runs.js';
 import { buildReport } from './report.js';
 import { loadContext, validateEdit } from './validate.js';
@@ -39,6 +41,8 @@ export async function preflightEdits(
   warnings.push(...runs.warnings);
   suggestions.push(...runs.suggestions);
   warnings.push(...(await findCycles(runner, queries, ctx, validEdits)));
+  warnings.push(...(await findRangeChanges(runner, queries, ctx, validEdits)));
+  warnings.push(...(await findBlankOrText(runner, queries, ctx, validEdits)));
 
   return buildReport({
     cells: changes.cells,
