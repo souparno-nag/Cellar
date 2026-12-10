@@ -2,333 +2,356 @@
 
 ## Overview
 
-Implements milestones M3 and M4 in this order: shared traversal and the `arith` flag, query plumbing, the smells golden workbook (before the queries), the six smell queries, `cellar smells`, the user's manual authoring of the demo workbooks, the smell check on those workbooks, preflight (checks 1 to 8, then the command), the MCP server, `.mcp.json` and the skill, a final checkpoint, and the user's manual agent check.
+Implements milestones M3 and M4 on top of the finished Cellar Core, in this order: move the breadth-first traversal to `src/core`, add the `arith` Cell property and re-import the committed stores, write the smells golden workbook and its expected file, build the smell runner, write the six smell queries against the golden test, add `cellar smells`, write the Answer_Key, hand off the demo workbooks to the user, import the demo stores and check them, add the M3 AI-use entry, build Preflight with its tests and command, build the MCP server, `.mcp.json` and the skill file, add the M4 AI-use entry. Two manual tasks belong to the user and sit outside the checklist: building the three demo workbooks (before task 8) and the MCP demo check (last).
 
 Conventions that apply to every task:
-- Each task ends with its work committed (imperative subject, files staged by name). `npm test` and `npm run build` pass before each commit. A task is not marked complete until the commit exists.
-- Only these tests are written: the smells golden workbook (Req 11) and the preflight tests (Req 17: one per warning code, one per verdict). They are required by the requirements, so they carry no `*` marker. No other tests are written. Checks of the MCP server, the demo stores and concurrency are run by hand or with a throwaway script that is deleted afterwards, and are recorded in `docs/spike-notes.md`.
-- Files under `src/core` import no Node built-ins and no `@relate/*` package (Req 21.3).
-- Every new `.cypher` file starts with the header (`name`, `title`, `why`, `severity`, `params`), passes values as parameters and matches nodes by label and id.
-- Do not change the importer, the Resolver, the Tokenizer, the Deriver or the schema, except for `arith` in task 2. Do not touch `.kiro/settings/`.
-- If the build guide and a rule in this spec disagree, stop and ask.
+
+- Each task ends with its work committed. Stage files by name, never `git add -A` or `git add .`. Write the message in the imperative with a short subject, for example "Add smell runner". Do not amend, force-push, rebase or skip hooks.
+- `npm test` runs and passes before each commit, and a task is not marked complete until it has run and passed and the commit exists.
+- Only two kinds of test are written: `test/golden/smells.test.ts` (Requirement 10) and `test/preflight/preflight.test.ts` with `test/preflight/fixtures.ts` (Requirement 18). They are required by the requirements, so they carry no `*` marker. No other tests are written, and no property-based tests are added. The Correctness Properties in the design are checked by those two files and by command checks.
+- Files under `src/core` import no Node built-ins and no `@relate/*` package. The existing `test/no-node-imports.test.ts` covers the new core files.
+- Every Cypher value is a parameter. Every node is matched by label and id where an id is used. Every `.cypher` file starts with the header `name`, `title`, `why`, `severity`, `params`.
+- Every command and server in this spec opens the Store with `readOnly: true`. Nothing in this spec writes to a Store.
+- Do not create, edit or generate `samples/lemonade.xlsx`, `samples/lemonade-clean.xlsx` or `samples/rr-style.xlsx`. Do not change any file under `.kiro/settings/`.
 
 ## Tasks
 
-- [ ] 1. Move the traversal into core
-  - `git mv src/cli/bfs-fallback.ts src/core/traversal.ts`; add the optional `{ maxSteps?: number }` argument to `traceBfs` (stop after that many levels); change the imports in `src/cli/trace.ts` and `src/cli/impact.ts`
-  - Check the file imports only `../core/runner`-level types (fix the relative import path after the move) and no Node built-ins
-  - Run `trace` and `impact` on `stores/budget.rl` before and after the move and confirm the output is identical; run `npm test`
+- [ ] 1. Move the traversal code to core
+  - Use `smart_relocate` to move `src/cli/bfs-fallback.ts` to `src/core/traversal.ts` so that imports in `src/cli/trace.ts`, `src/cli/impact.ts` and the existing tests are updated
+  - Keep the exported names `traceBfs` and `impactBfs` and keep the code unchanged; the module depends only on the `Runner` interface and imports no Node built-ins
+  - Confirm `cellar trace` and `cellar impact` print the same output as before on a golden Store
+  - Run `npm test`; the existing Core tests and the no-Node-imports check pass
   - Commit the work
-  - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.6_
+  - _Requirements: 1.1, 1.2, 1.3, 1.4, 22.1, 22.2_
 
-- [ ] 2. Add the `arith` flag
-  - [ ] 2.1 Compute and store `arith`
-    - Add `src/core/formula/arith.ts` with `usesArithmetic(tokens)`; call it in `src/core/graph.ts` for formula cells only; add `arith?: boolean` to `CellNodeRow`
-    - Confirm `npm test` passes with no edit to any `expected.json`
+- [ ] 2. Arithmetic flag and store re-import
+  - [ ] 2.1 Add the Arith_Flag to the importer
+    - Create `src/core/formula/arith.ts` with `hasInfixArithmetic(tokens)`: an operator `+`, `-`, `*`, `/` or `^` is infix when the previous non-whitespace token is an operand, a closing parenthesis or brace, or a postfix `%`; a leading or post-operator `+` or `-` is unary and does not count; string literals are operand tokens, so operators inside them are never seen
+    - In `src/core/types.ts` give `CellNodeRow` the field `arith: boolean | null`; in `src/core/graph.ts` add `arith` to `FormulaAnalysis`, set by `analyse()` from the tokens it already has, and write `arith` on formula rows and `null` on every other row so that null stripping leaves no `arith` property on non-formula Cells
+    - Make no other importer change
+    - Run `npm test`; the existing golden tests must still pass (extend a golden `expected.json` only if the existing harness compares Cell properties and now sees `arith`)
     - Commit the work
-    - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.7_
-  - [ ] 2.2 Re-import the committed stores
-    - `npm run build`, then re-import `samples/budget.xlsx` and `samples/edge-cases.xlsx` with `node dist/cli/index.js import <file> -o stores/<name>.rl`
-    - Check with `relate query -d stores/budget.rl --read-only "MATCH (c:Cell {kind: 'formula'}) RETURN c.id, c.arith LIMIT 5"` that `arith` is present, and that counts are unchanged from the import summary before the change
-    - Commit the two stores
-    - _Requirements: 1.6_
+    - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 22.1_
 
-- [ ] 3. Query plumbing
-  - [ ] 3.1 Query file type and loader
-    - `src/core/queries.ts`: `QueryFile`, `Severity`, `SEVERITY_ORDER`, `parseQueryFile` (throws when a header field is missing or `name` differs from the file name)
-    - `src/cli/query-files.ts`: `loadQueryFiles('smells' | 'preflight')` reading `queries/<dir>/*.cypher`, reusing `splitStatements` where a file holds more than one statement
-    - Commit the work
-    - _Requirements: 3.2, 3.10_
-  - [ ] 3.2 Smell runner
-    - `src/core/smells.ts`: `runSmells`, `UnknownSmellError`, the params table (`repeated-constant: { min_uses: 3 }`), the column check, the severity filter and the sort (severity, cell, smell)
-    - Commit the work
-    - _Requirements: 3.4, 3.5, 3.8, 3.9, 10.3_
+  - [ ] 2.2 Re-import every committed store and verify
+    - List `stores/` and re-import every committed store with the new importer from its source workbook (design: `budget.rl` from `samples/budget.xlsx` and `edge-cases.rl` from `samples/edge-cases.xlsx`); do not regenerate stores under `data/stores/`
+    - For each re-imported store run `cellar query` with `MATCH (c:Cell {kind: 'formula'}) WHERE c.arith IS NULL RETURN count(c) AS missing` (expect 0) and `MATCH (c:Cell) WHERE c.kind <> 'formula' AND c.arith IS NOT NULL RETURN count(c) AS stray` (expect 0)
+    - Do not stage or commit any regenerated store until every store in `stores/` has been re-imported and has passed both checks; then commit all of them in one commit, staged by name
+    - Run `npm test` before the commit
+    - _Requirements: 2.6, 2.7, 22.1, 22.6_
 
-- [ ] 4. Smells golden workbook
-  - [ ] 4.1 Write the workbook and its expected file
-    - Extend `scripts/make-golden.ts` with workbook 10, `smells`, laid out as in the design's "Smells_Golden layout" table: sheets `Inconsistent`, `Hardcoded`, `Ranges`, `Constants`, `BlankText`, `Cycles`, every Planted_Example and every Near_Miss listed there, with cached values on every formula
-    - Write `samples/golden/smells.expected.json` by hand from the layout (graph counts, key edges, `findings`, `absentFindings`), not from importer output; fix the exact cell addresses in the script and use the same ones in the file
-    - Run the script; the nine existing workbooks and their expected files must come out unchanged (`git status` shows only the two new files)
-    - Commit the work
-    - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.7_
-  - [ ] 4.2 Wire the golden tests
-    - Add `it('smells', ...)` to `test/golden/golden.test.ts` and `test/golden/store.test.ts`
-    - In `store.test.ts`, when `expected.findings` exists: load the real files with `loadQueryFiles('smells')`, run `runSmells` on the in-memory Store, and compare the sorted `(smell, cell)` pairs with `findings`, restricted to the smells whose file exists so far, and assert no pair of `absentFindings` appears
-    - Run `npm test`; the graph part must pass now
-    - Commit the work
-    - _Requirements: 11.5, 11.6_
+- [ ] 3. Smells golden workbook and expected file
+  - [ ] 3.1 Add the smells builder to the golden script
+    - In `scripts/make-golden.ts` add a tenth builder that writes `samples/golden/smells.xlsx` through the existing `build()` helper, with every formula given a cached value
+    - Build the six sheets and the planted cells and near-misses exactly as in the design's workbook table: `Incons`, `Plugs`, `Short`, `Const`, `Blank` and `Cycle`, including both stops-short and starts-late cases, the alternating column, the five-by-five block with a changed centre, the Sibling_Block pair, the label-below, different-kind-below and blank-gap-below cases, the two-use constant, the plain-reference, unary-minus and numbers-only formulas, the blank cell inside a summed range, the two-cell cycle, the self-read and the acyclic chain
+    - Run the script and check that `npm test` still passes
+    - Commit the script and `samples/golden/smells.xlsx`
+    - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.8, 22.1_
 
-- [ ] 5. Smell queries (each proven on Smells_Golden before commit)
-  - [ ] 5.1 `circular-reference`
-    - Write `queries/smells/circular-reference.cypher`; run the golden test; the Cycles planted example is found and the running-total column is not
+  - [ ] 3.2 Write `samples/golden/smells.expected.json` by hand
+    - Write it from the design, not from query output: the twelve expected findings `Incons!B4`, `Incons!G2`, `Incons!D12`, `Plugs!B4`, `Plugs!G2`, `Short!C1`, `Short!G1`, `Const!B1`, `Blank!C1`, `Blank!C2`, `Cycle!B1`, `Cycle!A5`, each with `smell`, `cell`, `severity`, the full sorted `evidenceKeys` and the evidence values worth pinning
+    - Add the `nearMisses` list of `(smell, cell)` pairs that must have no finding
+    - This file and the workbook are committed before any Smell_Query exists
+    - Run `npm test` (the existing golden harness must not break on the new file)
     - Commit the work
-    - _Requirements: 3.1 to 3.8, 9.1, 9.2, 9.3_
-  - [ ] 5.2 `reads-blank-or-text`
-    - Write the file; confirm Relate accepts `arith: true` in the node pattern; the BlankText planted examples are found and the near-misses are not
-    - Commit the work
-    - _Requirements: 3.1 to 3.8, 8.1 to 8.4_
-  - [ ] 5.3 `repeated-constant`
-    - Write the file with `$min_uses`; confirm `ORDER BY` before `collect` gives ascending ids; the Constants planted example is found and the two-use constant and the `ROUND` digits are not
-    - Commit the work
-    - _Requirements: 3.1 to 3.8, 7.1 to 7.4_
-  - [ ] 5.4 `inconsistent-formula`
-    - Write the file with the DOWN and RIGHT versions joined by `UNION`; confirm `UNION` with a map column works (otherwise two statements); both planted examples are found and both near-misses are not
-    - Commit the work
-    - _Requirements: 3.1 to 3.8, 3.7, 4.1 to 4.5_
-  - [ ] 5.5 `hardcoded-in-formula-run`
-    - Write the file with both axes; both planted examples are found and both near-misses are not
-    - Commit the work
-    - _Requirements: 3.1 to 3.8, 3.7, 5.1 to 5.4_
-  - [ ] 5.6 `range-stops-short`
-    - Write the file with the stops-short and starts-late variants, the self exclusion, the stacked-aggregate exclusion and the sibling exclusion; confirm Relate accepts `-[:RIGHT|DOWN {gap: 0}]-` and `NOT EXISTS { ... }` with bound variables, and rewrite the form if it is refused
-    - Both planted examples are found; all six near-misses are not; the findings test now covers all six smells, so change the restriction in `store.test.ts` to assert that all six files exist
-    - Record any rewritten Cypher form in `docs/spike-notes.md`
-    - Commit the work
-    - _Requirements: 3.1 to 3.8, 6.1 to 6.7, 11.5_
+    - _Requirements: 10.5, 10.8, 22.1_
 
-- [ ] 6. `cellar smells`
-  - `src/cli/smells.ts` (`runSmellsCommand`, `formatFindings`) and the commander entry in `src/cli/index.ts`: `<store>`, `--only`, `--json`
-  - Check by hand on `stores/budget.rl` and `stores/edge-cases.rl`: table output, `--json` is valid JSON with nothing else on stdout, `--only no-such` lists the known names and exits 1, a missing store path exits 1 and creates no file
+- [ ] 4. Smell runner and query-file loader
+  - [ ] 4.1 Implement the core runner modules
+    - `src/core/queryfile.ts`: `parseQueryFile(text)` returns the header fields and the statement text (comment lines dropped, one trailing `;` removed)
+    - `src/core/caps.ts`: `takeCapped(items, cap)` returns `{ items, truncated }`, with `truncated` true only when more than `cap` items were given
+    - `src/core/smells.ts`: `SmellQuery`, `Finding`, `Severity`, `SmellQueryError`, `runSmells`, `sortFindings`, `filterFindings`, `unknownSmells`; `runSmells` checks that each row has exactly the keys `smell`, `cell`, `severity`, `evidence` in that order, that `smell` equals the header `name`, that `severity` is in Severity_Order, and that every evidence value is a string, number, boolean or list of those, and throws `SmellQueryError` naming the file otherwise; `sortFindings` orders by Severity_Order, then `cell` by code-unit comparison, then `smell`
+    - Run `npm test` and commit the work
+    - _Requirements: 3.2, 3.3, 3.5, 3.6, 3.7, 11.2, 20.9, 22.1, 22.2_
+
+  - [ ] 4.2 Implement the Node-side query loader
+    - `src/cli/query-files.ts`: `loadSmellQueries()` reads every `*.cypher` file in `queries/smells/`, sorted by file name, with the directory resolved through `new URL('../../queries/smells/', import.meta.url)` so it works from `src/` and `dist/`; a header `name` that differs from the file base name is a load error
+    - Create `queries/smells/` (with a `.gitkeep` that is removed when the first query is added)
+    - Run `npm test` and commit the work
+    - _Requirements: 3.2, 3.5, 22.1_
+
+- [ ] 5. Smell queries, proved against the golden workbook
+  - [ ] 5.1 Write the smells golden test
+    - `test/golden/smells.test.ts`: build `smells.xlsx` into `Database.open(':memory:')` through `parseWorkbook`, `deriveAll`, `buildGraphBatch` and `loadBatch`, as `store.test.ts` does
+    - Check that every loaded query's raw rows have exactly the keys `smell`, `cell`, `severity`, `evidence` in that order
+    - Run `runSmells` over `loadSmellQueries()` and require the sorted `(smell, cell, severity)` triples, the evidence keys and the listed evidence values to equal `smells.expected.json` for each smell that has a query file, with no missing and no extra Findings, and no finding for any near-miss
+    - The filter to loaded smells lets each query be committed on its own; task 5.7 removes it
+    - Run `npm test` and commit the work
+    - _Requirements: 10.6, 10.7, 18.5, 22.1, 22.5_
+
+  - [ ] 5.2 Write `queries/smells/inconsistent-formula.cypher`
+    - Header, severity `high`, evidence keys `formula`, `neighbour`, `neighbour_formula`
+    - Vertical and horizontal branches joined with `UNION ALL`, each with the anchored-run Run_Qualification_Gate from the design, and the horizontal branch guarded by the `NOT EXISTS` vertical pattern so a Cell that qualifies both ways gives one Finding
+    - If the golden test shows the nested `NOT EXISTS` misbehaves, drop it, de-duplicate on `(smell, cell)` in `runSmells`, and say so in the query's header, as the design allows
+    - Run the golden test until `Incons!B4`, `Incons!G2` and `Incons!D12` are found and the alternating column, three-cell runs and run ends give nothing; run `npm test` and commit
+    - _Requirements: 3.1, 3.4, 3.8, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 10.6, 22.3_
+
+  - [ ] 5.3 Write `queries/smells/hardcoded-in-formula-run.cypher`
+    - Header, severity `high`, evidence keys `value`, `neighbour_formula`
+    - Vertical branch, and a horizontal branch guarded against the vertical pattern; require `kind: 'input'` and `vtype: 'n'` on the typed number and `kind: 'formula'` with equal `r1c1` on both neighbours
+    - Run the golden test until `Plugs!B4` and `Plugs!G2` are found and the different-shape, vertical, horizontal and label-neighbour near-misses give nothing; run `npm test` and commit
+    - _Requirements: 3.1, 3.4, 5.1, 5.2, 5.3, 5.4, 5.5, 10.6, 22.3_
+
+  - [ ] 5.4 Write `queries/smells/range-stops-short.cypher`
+    - Header, severity `high`, evidence keys `range`, `first_left_out`, `direction`
+    - Stops-short branch (cell directly below the last covered cell) and starts-late branch (cell directly above the first covered cell) joined with `UNION ALL`; single-column ranges of at least 3 rows; the left-out cell must be numeric, of the same `kind`, not read by the formula, not the formula's own Cell, and not the start (or end) of a Sibling_Block; use `WHERE last.row = r.r1` rather than a pattern map that refers to another variable
+    - Put the known limit (a range whose last row is blank is not checked) in the header `why`
+    - Run the golden test until `Short!C1` and `Short!G1` are found and the Sibling_Block, label, different-kind and blank-gap near-misses give nothing; run `npm test` and commit
+    - _Requirements: 3.1, 3.4, 6.1, 6.2, 6.3, 6.4, 6.5, 10.6, 22.3_
+
+  - [ ] 5.5 Write `queries/smells/repeated-constant.cypher`
+    - Header, severity `medium`, evidence keys `value`, `used_in`, `cells`; order cells before `collect`, require 3 or more formula Cells, set `cell` to the first id, list at most 10
+    - Run the golden test until `Const!B1` is found and the two-use constant gives nothing; run `npm test` and commit
+    - _Requirements: 3.1, 3.4, 7.1, 7.2, 7.3, 7.4, 10.6, 22.3_
+
+  - [ ] 5.6 Write `queries/smells/reads-blank-or-text.cypher`
+    - Header, severity `medium`, evidence keys `target`, `target_kind`; direct `READS {via: 'direct'}` to an `empty` Cell, or to a `label` Cell when the formula's `arith` is true
+    - Run the golden test until `Blank!C1` and `Blank!C2` are found and the plain reference, unary minus, numbers-only formula and blank-in-range cases give nothing; run `npm test` and commit
+    - _Requirements: 3.1, 3.4, 8.1, 8.2, 8.3, 8.4, 8.5, 10.6, 22.3_
+
+  - [ ] 5.7 Write `queries/smells/circular-reference.cypher` and finish the golden test
+    - Header, severity `high`, evidence key `cells`; one Finding per `scc` value, `cell` the smallest id, nothing for a Cell without `scc`
+    - Remove the loaded-smells filter from `test/golden/smells.test.ts` and assert that all six smell names are loaded, so the test now requires every expected Finding and no extra one
+    - Run the golden test until `Cycle!B1` and `Cycle!A5` are found and the acyclic chain gives nothing; run `npm test` and commit
+    - _Requirements: 3.1, 3.4, 9.1, 9.2, 9.3, 9.4, 10.6, 10.7, 22.3_
+
+- [ ] 6. Implement `cellar smells`
+  - `src/cli/smells.ts` with `runSmellsCommand` and `formatFindings`, registered in `src/cli/index.ts` as `cellar smells <store> [--only <names...>] [--json]`
+  - Check that the Store path exists before opening (error naming the path, non-zero exit, no file created); open `new NodeRunner(store, { readOnly: true })`; split `--only` on commas and spaces and reject an unknown name with a message that names it and lists the known smells, exit non-zero
+  - Table mode prints tab-separated lines with the header `severity`, `smell`, `cell`, `evidence` (evidence as compact JSON) or `No findings.`; `--json` prints only `JSON.stringify(findings, null, 2)` or `[]`; exit code 0 whenever the run completes, with or without Findings; errors go to standard error and exit non-zero; the Store is never changed
+  - Command check: import `samples/golden/smells.xlsx` into a Store outside the repository (for example under `/tmp`), run `cellar smells` on it in table, `--json` and `--only` modes, and confirm the output matches `smells.expected.json`; run it on a missing path and confirm no file is created
+  - Run `npm test` and commit the work
+  - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 11.7, 11.8, 11.9, 20.9, 22.1_
+
+- [ ] 7. Write the Answer_Key
+  - Write `samples/lemonade.errors.md` in full before any demo workbook exists; the agent writes the text and never creates, edits or generates any `.xlsx` for the demo
+  - Include the cell-by-cell build instructions for `lemonade-clean.xlsx` (five sheets `Assumptions`, `Revenue`, `Costs`, `P&L` and `Summary`, with the exact labels, values and filled-down formulas from Requirement 12 criteria 3 to 8, `Assumptions!B9` left blank, saved from a spreadsheet application so cached values exist), the instruction to copy it to `lemonade.xlsx` and apply the five planted errors of criterion 10 with the expected Finding for each (`P&L!D2` with `Revenue!F35` left out; `Revenue!C20`; `Revenue!E25`; the six-cell `repeated-constant` on `Costs!E2`; `Costs!B15` with target `Assumptions!B9`, which also gives `inconsistent-formula`), and the `rr-style.xlsx` layout of criterion 11
+  - State that `rr-style.xlsx` is a synthetic reproduction of the published error pattern, not the authors' data, and that the user labels it so on the sheet
+  - Record the expected results: no Finding for `lemonade-clean`; `range-stops-short` on `Debt!B51`, `Debt!C51`, `Debt!D51` and `Debt!E51` for `rr-style`, each with `Debt!B45` to `Debt!E45` as the first cell left out
+  - State that if the user deviates from the layout, the user updates this file to match before the check in task 8
   - Commit the work
-  - _Requirements: 10.1 to 10.7_
+  - _Requirements: 12.1, 12.3, 12.4, 12.5, 12.6, 12.7, 12.8, 12.9, 12.10, 12.11, 12.12, 12.13, 12.15, 22.1_
 
-- [ ] 7. MANUAL (USER ONLY, NOT AN EXECUTABLE TASK): author the demo workbooks
-  - The agent does not create or edit these files. Use Excel, LibreOffice Calc or Google Sheets exported as `.xlsx`, so cached values are saved. Plan on about an hour. Type formulas exactly as written; "fill down to row N" means copy the cell down so each row gets its own relative references.
-  - Typing note: month labels are text such as `Month 1`. Do not type dates. Sheet names are `Assumptions`, `Revenue`, `Costs`, `P&L`, `Summary`.
-  - _Requirements: 12.1 to 12.6, 12.8_
-  - [ ] 7.1 Build `samples/lemonade-clean.xlsx` first (no errors)
-    - **Assumptions** (label in A, value in B). A1 `Lemonade Co. assumptions`. Then A2 to A15 and B2 to B15:
+## Manual task A (USER ONLY, NOT AN EXECUTABLE TASK)
 
-      | Row | A (label) | B (value) |
-      |---|---|---|
-      | 2 | Monthly growth in cups | 0.02 |
-      | 3 | Price per cup | 3.5 |
-      | 4 | Unit cost per cup | 1.2 |
-      | 5 | Tax rate | 0.25 |
-      | 6 | Opening cups per month, Classic | 1000 |
-      | 7 | Opening cups per month, Pink | 600 |
-      | 8 | Opening cups per month, Mint | 400 |
-      | 9 | Wages per month | 3200 |
-      | 10 | Rent per month | 1500 |
-      | 11 | Marketing per month | 400 |
-      | 12 | Delivery cost per cup | 0.15 |
-      | 13 | Utilities per month | 220 |
-      | 14 | Insurance per month | 150 |
-      | 15 | Other costs per month | 300 |
+**Build the three demo workbooks. The agent must not execute this, must not create, edit or generate any of the three files, and must not mark it complete. It has no checkbox on purpose, so it cannot be started or ticked from the task runner.**
 
-    - **Revenue**. A1 `Revenue by month`. Row 4 headers: A4 `Month`, B4 `Classic cups`, C4 `Pink cups`, D4 `Mint cups`, E4 `Total cups`, F4 `Classic revenue`, G4 `Pink revenue`, H4 `Mint revenue`, I4 `Total revenue`. A5 to A40: `Month 1` to `Month 36` (type `Month 1` and fill down).
-      - B5 `=Assumptions!B6`, C5 `=Assumptions!B7`, D5 `=Assumptions!B8` (row 5 only).
-      - B6 `=B5*(1+Assumptions!$B$2)`; copy B6 across to C6 and D6; then fill B6:D6 down to row 40.
-      - E5 `=SUM(B5:D5)`, fill down to row 40.
-      - F5 `=B5*Assumptions!$B$3`; copy across to G5 and H5 (G5 must read `=C5*Assumptions!$B$3`, H5 `=D5*Assumptions!$B$3`); fill F5:H5 down to row 40.
-      - I5 `=SUM(F5:H5)`, fill down to row 40.
-    - **Costs**. A1 `Costs by month`. Row 4 headers: A4 `Month`, B4 `Cost of cups`, C4 `Wages`, D4 `Rent`, E4 `Marketing`, F4 `Utilities`, G4 `Insurance`, H4 `Other`, I4 `Total costs`. A5 to A40: `Month 1` to `Month 36`.
-      - B5 `=Revenue!E5*Assumptions!$B$4`
-      - C5 `=Assumptions!$B$9`, D5 `=Assumptions!$B$10`, E5 `=Assumptions!$B$11`, F5 `=Assumptions!$B$13`, G5 `=Assumptions!$B$14`, H5 `=Assumptions!$B$15`
-      - I5 `=SUM(B5:H5)`
-      - Fill B5:I5 down to row 40.
-    - **P&L**. A1 `Profit and loss (annual)`. Row 4: A4 `Line`, B4 `FY2025`, C4 `FY2026`, D4 `FY2027` (text). Type these cells; each line has one formula per year, typed in B, C and D:
+Owner: the project owner. Run after task 7 and before task 8, and before any task that runs the Smells or Preflight against these workbooks.
 
-      | Row | A | B | C | D |
-      |---|---|---|---|---|
-      | 5 | Classic revenue | `=SUM(Revenue!F5:F16)` | `=SUM(Revenue!F17:F28)` | `=SUM(Revenue!F29:F40)` |
-      | 6 | Pink revenue | `=SUM(Revenue!G5:G16)` | `=SUM(Revenue!G17:G28)` | `=SUM(Revenue!G29:G40)` |
-      | 7 | Mint revenue | `=SUM(Revenue!H5:H16)` | `=SUM(Revenue!H17:H28)` | `=SUM(Revenue!H29:H40)` |
-      | 8 | Total revenue | `=SUM(B5:B7)` | `=SUM(C5:C7)` | `=SUM(D5:D7)` |
-      | 12 | Operating costs | (label only, no numbers) | | |
-      | 13 | Cost of cups | `=SUM(Costs!B5:B16)` | `=SUM(Costs!B17:B28)` | `=SUM(Costs!B29:B40)` |
-      | 14 | Wages | `=SUM(Costs!C5:C16)` | `=SUM(Costs!C17:C28)` | `=SUM(Costs!C29:C40)` |
-      | 15 | Rent | `=SUM(Costs!D5:D16)` | `=SUM(Costs!D17:D28)` | `=SUM(Costs!D29:D40)` |
-      | 16 | Marketing | `=SUM(Costs!E5:E16)` | `=SUM(Costs!E17:E28)` | `=SUM(Costs!E29:E40)` |
-      | 17 | Utilities | `=SUM(Costs!F5:F16)` | `=SUM(Costs!F17:F28)` | `=SUM(Costs!F29:F40)` |
-      | 18 | Insurance | `=SUM(Costs!G5:G16)` | `=SUM(Costs!G17:G28)` | `=SUM(Costs!G29:G40)` |
-      | 19 | Other | `=SUM(Costs!H5:H16)` | `=SUM(Costs!H17:H28)` | `=SUM(Costs!H29:H40)` |
-      | 20 | Total operating costs | `=SUM(B13:B19)` | `=SUM(C13:C19)` | `=SUM(D13:D19)` |
-      | 22 | Profit before tax | `=B8-B20` | `=C8-C20` | `=D8-D20` |
-      | 23 | Tax | `=B22*Assumptions!$B$5` | `=C22*Assumptions!$B$5` | `=D22*Assumptions!$B$5` |
-      | 24 | Net profit | `=B22-B23` | `=C22-C23` | `=D22-D23` |
+1. Follow `samples/lemonade.errors.md` and build `samples/lemonade-clean.xlsx` by hand in a spreadsheet application; save it as `.xlsx` so cached values exist.
+2. Copy it to `samples/lemonade.xlsx` and apply the five planted errors listed in the Answer_Key; save with cached values.
+3. Build `samples/rr-style.xlsx` as one sheet named `Debt` and label it a synthetic reproduction on the sheet.
+4. If you deviate from the layout, update `samples/lemonade.errors.md` to match before task 8.
+5. Tell the agent when the three files are in `samples/`.
 
-      Rows 9 to 11 and 21 stay empty.
-    - **Summary**. A1 `Summary`. Row 3: A3 `Metric`, B3 `FY2025`, C3 `FY2026`, D3 `FY2027` (text).
+_Requirements: 12.2, 12.14, 12.15_
 
-      | Row | A | B | C | D |
-      |---|---|---|---|---|
-      | 4 | Total revenue | `='P&L'!B8` | `='P&L'!C8` | `='P&L'!D8` |
-      | 5 | Net profit | `='P&L'!B24` | `='P&L'!C24` | `='P&L'!D24` |
-      | 6 | Tax cross-check | `='P&L'!B22*Assumptions!$B$5` | `='P&L'!C22*Assumptions!$B$5` | `='P&L'!D22*Assumptions!$B$5` |
-      | 7 | Cups sold | `=SUM(Revenue!E5:E16)` | `=SUM(Revenue!E17:E28)` | `=SUM(Revenue!E29:E40)` |
-      | 8 | Profit per cup | `=B5/B7` | `=C5/C7` | `=D5/D7` |
-      | 10 | Delivery cost estimate | `=B7*Assumptions!B12` | (empty) | (empty) |
+- [ ] 8. Import the demo stores and check the smells
+  - Do not start until the user has built the three workbooks (Manual task A); never create them
+  - Import them with `cellar import` into `stores/lemonade.rl`, `stores/lemonade-clean.rl` and `stores/rr-style.rl`
+  - Run `cellar smells` on each and compare with the Answer_Key: `lemonade` reports every planted error; `lemonade-clean` reports none of them and no other Finding; `rr-style` reports `range-stops-short` on `Debt!B51` to `Debt!E51`
+  - On a mismatch, record the discrepancy and its cause in `docs/spike-notes.md`; fix the Smell_Query, or the Answer_Key instructions for the user to apply and re-save the workbook (re-run `npm test` after any query change)
+  - Add no test for this check
+  - Run `npm test`, then commit the three stores (and any notes or query fix) staged by name
+  - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.5, 13.6, 22.1_
 
-    - Check: about 640 formula cells; no error values (`#REF!`, `#DIV/0!`) anywhere. Save as `samples/lemonade-clean.xlsx`.
-  - [ ] 7.2 Plant the five errors and save as `samples/lemonade.xlsx`
-    - Open `lemonade-clean.xlsx`, use Save As `samples/lemonade.xlsx`, and make exactly these five changes. Change nothing else.
+- [ ] 9. Checkpoint - Ensure all tests pass
+  - Ensure all tests pass, ask the user if questions arise.
+  - Add the M3 entry to `docs/ai-use.md` (what the agent wrote and what the user changed) and commit it.
+  - _Requirements: 22.1, 22.4_
 
-      | # | Cell | Clean content | Type this instead |
-      |---|---|---|---|
-      | 1 | `P&L!C20` | `=SUM(C13:C19)` | `=SUM(C13:C16)` |
-      | 2 | `Revenue!C20` | `=C19*(1+Assumptions!$B$2)` | the number `800` (no formula) |
-      | 3 | `Costs!B25` | `=Revenue!E25*Assumptions!$B$4` | `=Revenue!E24*Assumptions!$B$4` |
-      | 4 | `P&L!B23`, `P&L!C23`, `P&L!D23` | `=B22*Assumptions!$B$5` (and C, D) | `=B22*0.25`, `=C22*0.25`, `=D22*0.25` |
-      | 4 | `Summary!B6`, `Summary!C6`, `Summary!D6` | `='P&L'!B22*Assumptions!$B$5` (and C, D) | `='P&L'!B22*0.25`, `='P&L'!C22*0.25`, `='P&L'!D22*0.25` |
-      | 5 | `Assumptions!B12` | `0.15` | delete the cell content, leave it empty (keep the label in A12) |
+- [ ] 10. Preflight foundations
+  - [ ] 10.1 Define the preflight types, address helpers and report rules
+    - `src/core/preflight/types.ts`: `Edit`, `Warning`, `WarningCode` (the eleven codes), `Suggestion`, `PreflightReport`, `PreflightQueries`
+    - `src/core/preflight/address.ts`: `parseCellId`, `parseUsedRange`, enumeration of candidate cell ids within bounds
+    - `src/core/preflight/report.ts` (stage 10): the code-to-severity table, the Verdict rule (`block` for `unknown-cell`, `invalid-formula`, `unresolved-reference`, `broken-reference` or `creates-cycle`; otherwise `review` for any `high`; otherwise `ok`), warning sort by code rank then `cell` then `message`, list caps of 50 through `takeCapped` with a fetch-one-more convention, and `truncated` as the OR of every list's flag
+    - Run `npm test` and commit the work
+    - _Requirements: 14.9, 15.1, 15.2, 15.3, 15.4, 15.5, 15.6, 15.7, 15.8, 15.9, 15.10, 15.11, 22.1, 22.2_
 
-    - Save so cached values are written (in LibreOffice: Save as Excel 2007-365; in Excel: Save). The `Summary!B10` value will show `0`.
-  - [ ] 7.3 Write the answer key `samples/lemonade.errors.md`
-    - Paste this and keep it up to date if you change a cell:
+  - [ ] 10.2 Write the Preflight_Queries and the store reader
+    - `queries/preflight/` files with the standard header: `sheets`, `names`, `cells`, `neighbours`, `plugs`, `readers`, `covered`, each parameterised (`$ids`, `$frontier`, `$dirs`), matching by label and id where an id is known, with the returns listed in the design; none replaces the Traversal_Module for dependents
+    - `loadPreflightQueries()` in `src/cli/query-files.ts`
+    - `src/core/preflight/store.ts`: reads sheets, names and cell state through the Runner, sending lists longer than 2,000 ids in chunks of 2,000
+    - Prove each query by running it with `cellar query` on a Store outside the repository, imported from a small golden workbook
+    - Run `npm test` and commit the work
+    - _Requirements: 14.8, 14.10, 14.11, 22.3_
 
-      ```markdown
-      # lemonade.xlsx answer key
+- [ ] 11. Preflight validation stages
+  - [ ] 11.1 Implement stages 0 to 2 and the entry point
+    - `src/core/preflight/validate.ts`: build one `createResolver` from the Store's sheets, used ranges and names; `unknown-cell`, `invalid-formula` (unbalanced parentheses or empty formula after removing one leading `=`), `unresolved-reference` naming the missing sheet or name, and `broken-reference` for `#REF!`; every matching condition for an edit adds a Warning; a blank address inside the used range is accepted; 3D, external, table, spill and dynamic constructs add no Warning
+    - `src/core/preflight/index.ts`: `preflightEdits(runner, queries, edits)` runs the stages for valid edits only, keeps the Warnings of invalid edits, and finishes with `report.ts`; the report holds no timestamps or random values
+    - Run `npm test` and commit the work
+    - _Requirements: 14.9, 14.10, 15.11, 16.1, 16.2, 16.3, 16.4, 16.5, 16.6, 16.7, 22.2_
 
-      Five errors are planted. `lemonade-clean.xlsx` is the same workbook without them.
-      `cellar smells stores/lemonade.rl` must report every row below, and
-      `cellar smells stores/lemonade-clean.rl` must report none of them.
+  - [ ] 11.2 Create the preflight fixtures and the validation tests
+    - `test/preflight/fixtures.ts`: small in-memory SheetJS workbooks loaded with `Database.open(':memory:')`, creating no files
+    - `test/preflight/preflight.test.ts`: one test each for `unknown-cell` (edit `Nope!A1` value 1), `invalid-formula` (`=SUM(A1:A3`), `unresolved-reference` (`=Missing+1` and `=Nope!A1`) and `broken-reference` (`=#REF!+1`)
+    - **Property 20: Validity checks name the problem**
+    - **Validates: Requirements 16.1, 16.2, 16.3, 16.4, 16.5**
+    - Run `npm test` and commit the work
+    - _Requirements: 18.1, 18.3, 18.5, 22.5_
 
-      | # | Cell | Clean | Planted | Smell (cell) | Also reported by |
-      |---|---|---|---|---|---|
-      | 1 | P&L!C20 | =SUM(C13:C19) | =SUM(C13:C16), stops three rows short | range-stops-short (P&L!C20, first left out P&L!C17) | inconsistent-formula (P&L!C20, axis row) |
-      | 2 | Revenue!C20 | =C19*(1+Assumptions!$B$2) | typed 800 | hardcoded-in-formula-run (Revenue!C20, reported once for axis col and once for axis row) | none |
-      | 3 | Costs!B25 | =Revenue!E25*Assumptions!$B$4 | =Revenue!E24*Assumptions!$B$4, wrong row | inconsistent-formula (Costs!B25, axis col) | none |
-      | 4 | P&L!B23:D23, Summary!B6:D6 | rate read from Assumptions!$B$5 | 0.25 typed into six formulas | repeated-constant (P&L!B23, used in 6) | none |
-      | 5 | Summary!B10 | Assumptions!B12 = 0.15 | Assumptions!B12 blank | reads-blank-or-text (Summary!B10, target Assumptions!B12) | none |
-      ```
-  - [ ] 7.4 Build `samples/rr-style.xlsx`
-    - One sheet named `RR`. A1 `Synthetic reproduction of the Reinhart-Rogoff averaging error pattern. Not their data.` A2 `Made-up GDP growth by debt-to-GDP category. The averages stop at row 44; the data runs to row 49.`
-    - Row 29: A29 `Country`, B29 `Below 30%`, C29 `30 to 60%`, D29 `60 to 90%`, E29 `Above 90%` (text).
-    - Rows 30 to 49, typed as numbers (no blanks):
+- [ ] 12. Preflight changes and plugs
+  - [ ] 12.1 Implement stages 3 to 5
+    - `src/core/preflight/blast.ts`: `changes` from `impactBfs` over the valid edited cells (cell count, `is_output` ids, largest step count, 0 when no dependents); `formula-to-value` on a value edit of a `formula` Cell
+    - `src/core/preflight/plugs.ts`: impact set of valid edited ids plus dependents, `plugs.cypher` in chunks, drop plugs that are themselves edited, one `plug-will-not-update` Warning per plug with a message that gives the plug's value and the neighbour's formula
+    - Wire both into `preflightEdits`
+    - Run `npm test` and commit the work
+    - _Requirements: 14.11, 16.8, 16.9, 16.10, 17.1, 17.8, 22.2_
 
-      | Row | Country | B | C | D | E |
-      |---|---|---|---|---|---|
-      | 30 | Finland | 3.1 | 2.7 | 2.4 | 1.9 |
-      | 31 | France | 3.0 | 2.6 | 2.1 | 1.5 |
-      | 32 | Germany | 3.4 | 2.9 | 2.2 | 1.1 |
-      | 33 | Greece | 3.8 | 3.0 | 1.6 | -0.4 |
-      | 34 | Ireland | 4.9 | 4.1 | 3.0 | 2.3 |
-      | 35 | Italy | 3.6 | 2.4 | 1.7 | 0.8 |
-      | 36 | Japan | 4.2 | 3.2 | 2.5 | 0.7 |
-      | 37 | Netherlands | 3.3 | 2.8 | 2.3 | 1.8 |
-      | 38 | New Zealand | 3.2 | 2.9 | 2.6 | 2.0 |
-      | 39 | Norway | 3.0 | 3.1 | 2.8 | 2.2 |
-      | 40 | Portugal | 3.9 | 2.7 | 1.8 | 0.9 |
-      | 41 | Spain | 3.5 | 2.6 | 1.9 | 1.2 |
-      | 42 | Sweden | 3.4 | 2.9 | 2.5 | 1.7 |
-      | 43 | UK | 2.8 | 2.4 | 2.0 | 1.6 |
-      | 44 | US | 3.5 | 3.1 | 2.2 | -1.8 |
-      | 45 | Australia | 3.8 | 3.3 | 2.9 | 3.4 |
-      | 46 | Austria | 3.0 | 2.8 | 2.4 | 2.6 |
-      | 47 | Belgium | 3.2 | 2.7 | 2.1 | 2.9 |
-      | 48 | Canada | 3.7 | 3.3 | 2.6 | 3.0 |
-      | 49 | Denmark | 3.1 | 2.9 | 2.7 | 2.8 |
+  - [ ] 12.2 Write the changes, plug and verdict tests
+    - Tests for `formula-to-value` (run `B1:B6` of `=A1`, value edit on `B3`) and `plug-will-not-update` (same run with `B4` typed, value edit on `A3`), each also asserting `changes`
+    - Verdict `block` test: one valid edit and one invalid edit together, checking both Edits' results
+    - Verdict `review` test: the plug case
+    - **Property 14: An invalid Edit does not hide or add other Edits' results**
+    - **Property 15: Changes equal the Store's dependents of the valid edited cells**
+    - **Property 16: Every plug beside an impacted formula of the same shape is reported, and nothing else**
+    - **Validates: Requirements 15.2, 15.3, 16.6, 16.7, 16.8, 16.9, 16.10, 17.1**
+    - Run `npm test` and commit the work
+    - _Requirements: 18.1, 18.2, 22.5_
 
-    - Row 51: A51 `Average (rows 30 to 44 only)`, B51 `=AVERAGE(B30:B44)`, then copy across to C51, D51 and E51. Row 50 stays empty.
-    - Save as `samples/rr-style.xlsx` with cached values.
-  - Tell the agent when the three `.xlsx` files and the answer key are in `samples/`.
+- [ ] 13. Preflight runs and cycles
+  - [ ] 13.1 Implement stages 6 and 7
+    - `src/core/preflight/runs.ts`: for each valid formula edit on a `formula` Cell compute the new R1C1 form with `toR1C1`, read the four gap-0 neighbours with `neighbours.cypher`, use each neighbour's effective form (new if also edited by a formula, none if edited by a value), emit `breaks-run` (severity `high`, `run` as the bounding range of the Run, `apply-to-run` suggestion listing every Cell of the Run including the edited Cell, in id order) or `fixes-run` (severity `info`, no suggestion); walk the full Run before capping
+    - `src/core/preflight/cycles.ts`: for each valid formula edit compute the new reads (direct cells, populated cells of each range through `covered.cypher`, name targets, itself when inside a range) and search the dependents direction with the overlay `readers_G'(n)` from the design; add `creates-cycle` when the search reaches the edited Cell, so two edits that close a loop together both get the Warning
+    - Wire both into `preflightEdits`; run `npm test` and commit the work
+    - _Requirements: 17.2, 17.3, 17.4, 17.7, 17.8, 22.2_
 
-- [ ] 8. Check smells on the demo workbooks
-  - Build, then import: `node dist/cli/index.js import samples/lemonade.xlsx -o stores/lemonade.rl`, the same for `lemonade-clean` and `rr-style`; check the import summaries show no parse failures and counts near the expected sizes (about 640 formulas for lemonade)
-  - Run `cellar smells` on each store and compare with `samples/lemonade.errors.md`: every row of the key is reported on its cell by its smell (and secondary smells where the key lists them); `lemonade-clean` reports none of the key's errors; `rr-style` reports `range-stops-short` on `RR!B51` to `RR!E51`
-  - Print every finding on `lemonade-clean.rl` and every finding on `lemonade.rl` that is not in the key, and record them in `docs/spike-notes.md` with the commands and the dates, so the user can judge each one. The target is zero findings on the clean twin
-  - If a planted error is missed or the clean twin is flagged, fix the smell file, add the matching Near_Miss or Planted_Example to Smells_Golden first, prove the fix there, and rerun. Do not change the importer or the workbooks. If the fix changes a rule in this spec, stop and ask
-  - Commit the three workbooks, `samples/lemonade.errors.md`, the three stores and the notes
-  - _Requirements: 12.7, 13.1 to 13.6_
+  - [ ] 13.2 Write the run and cycle tests
+    - Tests for `breaks-run` (formula edit `B3` `=A4` in the run; assert the `apply-to-run` suggestion), `fixes-run` (a run with an odd `B3` edited to match) and `creates-cycle` (`B1 =A1` with edit `A1 =B1`, and a second case with both cells edited)
+    - **Property 17: Runs are broken or fixed according to the neighbours' agreement**
+    - **Property 18: Edits that close a loop, alone or together, give creates-cycle**
+    - **Validates: Requirements 17.2, 17.3, 17.4, 17.7**
+    - Run `npm test` and commit the work
+    - _Requirements: 18.1, 22.5_
 
-- [ ] 9. Checkpoint: smells
-  - Run `npm test` and `npm run build`; run `cellar smells` on all three demo stores once more; append an entry to `docs/ai-use.md` (what the agent wrote, what the user authored)
-  - Commit the work
-  - _Requirements: 21.1, 21.7_
+- [ ] 14. Preflight range and read checks
+  - [ ] 14.1 Implement stages 8 and 9
+    - `src/core/preflight/ranges.ts`: resolve the old and new formulas, compare range bounds, emit `range-changes` (severity `medium`) with `stops_counted` and `starts_counted` from `covered.cypher` over enumerated ids, stopping once more than 50 are found for a list; a range that appears or disappears with no counterpart gives no Warning
+    - `src/core/preflight/reads.ts`: new direct cell references checked with `cells.cypher`; `reads-blank-or-text` (severity `medium`) for a blank target inside the used range or with a Cell node, and for a `label` target when `hasInfixArithmetic` is true; one Warning per offending target
+    - Wire both into `preflightEdits`; run `npm test` and commit the work
+    - _Requirements: 17.5, 17.6, 17.8, 22.2_
 
-- [ ] 10. Preflight
-  - [ ] 10.1 Pipeline skeleton, validation and verdict
-    - `src/core/preflight.ts`: `Edit`, `Warning`, `PreflightReport`, `PreflightInputError`, input normalisation (max 50, exactly one of `formula` or `value`), the report builder (sorting, cap of 100, `truncated`) and the verdict rule
-    - `queries/preflight/world-sheets.cypher`, `world-names.cypher`, `cells-info.cypher`; build the `ResolverWorkbook` from the Store (parse `used_range` text such as `A1:D40` into `Bounds`; confirm it matches the Core's address helpers on a real store)
-    - Check 1: `unknown-sheet`, `unknown-name`, `broken-reference` (classified from tokens, as in the design), `unknown-cell`, `untraceable-reference`; invalid Edits skip checks 4 to 8
-    - Create `test/preflight.test.ts` with a helper that builds a small workbook with SheetJS and loads it into an in-memory Store; add tests: `unknown-sheet`, `unknown-name`, `broken-reference`, `unknown-cell`, `untraceable-reference`, and the verdict `ok` for an edit with no warning
-    - Commit the work
-    - _Requirements: 14.7 to 14.12, 15.1 to 15.5, 16.1 to 16.7, 17.1 to 17.4_
-  - [ ] 10.2 Blast radius, formula to value and plugs
-    - Check 2 with `impactBfs` (multi-source) and the `is_output` lookup for Edit cells (`queries/preflight/cells-readers.cypher`); `changes.cells`, `outputs`, `max_steps`
-    - Check 3 `formula-to-value`; check 4 with `queries/preflight/plugs.cypher` (four directions, chunks of 2,000)
-    - Tests: `formula-to-value`, `plug-will-not-update` (plug beside a changed cell, and the plug that is itself an Edit is not reported), and the verdict `review`; also assert the `changes` numbers in one of them
-    - Commit the work
-    - _Requirements: 15.6, 15.7, 15.8, 16.2, 17.1, 17.2_
-  - [ ] 10.3 Runs
-    - Check 5 with `queries/preflight/run-neighbours.cypher`, the iterative run walk, `breaks-run` with `apply-to-run`, and `fixes-run`; the case where every run member is edited to the same new form gives no warning
-    - Tests: `breaks-run` (including the suggestion's cells), `fixes-run`
-    - Commit the work
-    - _Requirements: 15.9, 15.10, 17.1_
-  - [ ] 10.4 Cycle
-    - Check 6: new precedents (cells, cells inside ranges as id candidates filtered by `cells-info`), per-Edit dependents with `impactBfs`, the graph `H` of Edit cells, iterative cycle detection; one `creates-cycle` per loop with its cells
-    - Tests: `creates-cycle` (a self read and a loop through two Edits in one call, two assertions in one test), and the verdict `block`
-    - Commit the work
-    - _Requirements: 15.11, 16.1, 17.1, 17.2_
-  - [ ] 10.5 Range bounds
-    - Check 7 with `queries/preflight/stored-ranges.cypher`; pairing rule, the set differences, populated-cell filter through `cells-info`, caps of 50 ids and the 100,000-address limit
-    - Tests: `range-shrinks`, `range-grows`
-    - Commit the work
-    - _Requirements: 15.12, 17.1_
-  - [ ] 10.6 Blank or text reads
-    - Check 8 with `usesArithmetic`; skip targets given a value or formula by another Edit in the same call
-    - Test: `reads-blank-or-text`
-    - Commit the work
-    - _Requirements: 15.13, 15.14, 17.1_
-  - [ ] 10.7 `cellar preflight`
-    - `src/cli/preflight.ts` and the commander entry: `--cell`, `--formula`, `--value`, `--edits <path|->`, `--json`; input errors exit 1; any report exits 0; readable summary by default
-    - Check by hand on `stores/lemonade.rl`: a value edit to `Assumptions!B2` reports the plug `Revenue!C20` and verdict `review`; a formula edit that reads its own cell reports `block`; a no-op value edit on an input nothing reads reports `ok`; the Store file is byte-identical before and after (`sha256sum`)
-    - Record the three outputs in `docs/spike-notes.md`
-    - Commit the work
-    - _Requirements: 14.1 to 14.8, 16.5_
+  - [ ] 14.2 Write the range, read, ok-verdict and unchanged-store tests
+    - Tests for `range-changes` (`T1 =SUM(A1:A5)` edited to `=SUM(A1:A3)`, asserting the two cells that stop being counted) and `reads-blank-or-text` (edit to `=A1*Z9` with `Z9` blank inside the used range)
+    - Verdict `ok` test: a value edit with dependents and no plug
+    - One assertion that the Store's node count, relationship count and a digest of every Cell's properties are the same before and after Preflight runs
+    - **Property 13: Preflight never changes the Store**
+    - **Property 19: Range and read warnings describe exactly the changed ranges and new references**
+    - **Validates: Requirements 14.8, 15.4, 17.5, 17.6, 18.4**
+    - Run `npm test` and confirm the file now holds exactly fifteen tests; commit the work
+    - _Requirements: 18.1, 18.2, 18.4, 18.5, 22.5_
 
-- [ ] 11. Checkpoint: preflight
-  - Run `npm test` and `npm run build`; append an entry to `docs/ai-use.md`; confirm the preflight test file has 13 code tests and 3 verdict tests
-  - Commit the work
-  - _Requirements: 17.1, 17.2, 17.5, 21.1_
+- [ ] 15. Implement `cellar preflight`
+  - `src/cli/preflight.ts` with `runPreflightCommand` and edit-argument parsing, registered in `src/cli/index.ts`
+  - Accept `--cell <id>` with exactly one of `--formula "<formula>"` or `--value <number>`, or `--edits <path>` naming JSON of the form `{"edits": [{"cell": "...", "formula": "..."}, {"cell": "...", "value": 0.07}]}`; error and non-zero exit for `--edits` combined with `--cell`, `--formula` or `--value`, an edit with both or neither of `formula` and `value`, `--cell` without exactly one of them, a non-numeric `--value`, an empty edits list or two edits for the same cell
+  - Check that the Store path exists before opening (error naming the path, non-zero exit, no file created); open read-only; load the preflight queries; print `JSON.stringify(report, null, 2)`; exit code 0 for every Verdict
+  - Command check: run it twice on the same Store and edits and confirm identical output; with a Store whose edit reaches more than 50 outputs or cells confirm the lists are capped at 50 and `truncated` is true, and that a list of exactly 50 gives `truncated: false`; on `stores/lemonade.rl` run `--cell Assumptions!B3 --value 5` and confirm Verdict `review` with `plug-will-not-update` on `Revenue!C20`
+  - Run `npm test` and commit the work
+  - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5, 14.6, 14.7, 14.8, 14.9, 15.6, 15.7, 15.8, 15.9, 15.11, 22.1_
 
-- [ ] 12. MCP server
-  - [ ] 12.1 Add the dependencies
-    - `npm install @modelcontextprotocol/sdk zod`; read the installed SDK's server and stdio transport types to choose between `registerTool` and `tool`, and between a zod shape and a zod object for `inputSchema`
-    - Check the licences are MIT or Apache; confirm no key is needed
-    - Commit `package.json` and `package-lock.json`
-    - _Requirements: 18.9, 21.2_
-  - [ ] 12.2 Server and four tools
-    - `src/mcp/server.ts`: `createServer(runner, smellFiles, preflightFiles)` with `explain_cell`, `blast_radius`, `find_smells`, `preflight_edit`, the zod schemas and caps from the design, tool errors, and the descriptions written to the agent (the `preflight_edit` description carries the full Agent_Contract)
-    - `explain_cell` derivation built from stored values only; `max_steps + 1` trick for `truncated`
-    - Commit the work
-    - _Requirements: 18.1, 18.6, 18.7, 18.8, 19.1 to 19.11_
-  - [ ] 12.3 `cellar mcp`
-    - `src/cli/mcp.ts` and the commander entry: check the Store path exists (error to stderr, exit 1, nothing created), open read-only, connect `StdioServerTransport`; stdout carries only protocol messages
-    - Commit the work
-    - _Requirements: 18.2, 18.3, 18.4_
-  - [ ] 12.4 Smoke run and concurrency check
-    - With an ad-hoc script (deleted afterwards): start `node dist/cli/index.js mcp stores/lemonade.rl`, send `initialize`, `tools/list` (exactly four tools) and one `tools/call` per tool (`explain_cell` on `Summary!B5`, `blast_radius` on `Assumptions!B2`, `find_smells`, `preflight_edit` with a value edit on `Assumptions!B2`), check the shapes and the caps, check an unknown cell id returns a tool error and the server keeps answering
-    - Start `relate serve --mcp stdio --database ./stores/lemonade.rl --read-only` first and repeat the calls while it runs
-    - Record what was run and the results in `docs/spike-notes.md`; confirm `git status` shows no leftover script
-    - Commit the notes
-    - _Requirements: 18.5, 19.8, 19.9, 19.11_
+- [ ] 16. Cellar MCP server
+  - [ ] 16.1 Add the MCP dependencies and the explain helpers
+    - Add `@modelcontextprotocol/sdk` (1.x) and `zod` to `package.json` and install; no API key is needed
+    - `src/core/explain.ts`: `explainCell(runner, cell, maxSteps)` (precedents from `traceBfs` with `steps <= maxSteps`, capped at 100 with `takeCapped`, plus the one-line derivation naming the formula, the cached value and up to 5 direct precedents with their row and column labels) and `blastRadius(runner, cells)` (dependents from `impactBfs`, outputs, first 50 rows nearest first); both throw `CellNotFoundError(id)` for an absent id; neither uses `impact.cypher`
+    - Run `npm test` and commit `package.json`, `package-lock.json` and the new file
+    - _Requirements: 19.8, 19.9, 20.1, 20.2, 20.3, 20.12, 20.13, 20.15, 22.2_
 
-- [ ] 13. Registration and skill
-  - [ ] 13.1 `.mcp.json`
-    - Write `.mcp.json` as in the design (`node ./dist/cli/index.js mcp ./stores/lemonade.rl`, and Relate's read-only server); confirm `.kiro/settings/` is untouched (`git status`)
-    - Commit the work
-    - _Requirements: 20.1, 20.2_
-  - [ ] 13.2 Skill file
-    - `.claude/skills/cellar/SKILL.md` from the guide's template, with `node dist/cli/index.js import` in step 1, the Agent_Contract, and the closing line about structure versus business logic
-    - Commit the work
-    - _Requirements: 20.3, 20.4_
+  - [ ] 16.2 Implement the MCP server
+    - `src/mcp/server.ts` exports `startMcpServer(store)`: open `new NodeRunner(store, { readOnly: true })` once, load the smell and preflight queries once, redirect `console.log` and `console.info` to `console.error`, create `McpServer` and register exactly the four tools with `registerTool`, connect `StdioServerTransport`
+    - Tool input schemas and results exactly as in the design: `explain_cell` (`cell`, `max_steps` default 6), `blast_radius` (`cells`), `find_smells` (`only`, `min_severity`; validate `only` against the loaded smell names; apply `filterFindings`, then `sortFindings`; fetch 101 and trim to 100 with `truncated`), `preflight_edit` (`edits` with the exactly-one-of-formula-or-value check, at least one edit, no duplicate cells)
+    - Each description is written as an instruction to the agent saying when to call the tool; the `preflight_edit` description states the Agent_Contract; results are JSON text content
+    - Wrap every handler so any thrown error becomes `{ isError: true, content: [{ type: 'text', text: message }] }` that names the problem, with the stack on standard error, and the server keeps running
+    - Run `npm test` and commit the work
+    - _Requirements: 19.1, 19.2, 19.3, 19.5, 19.7, 19.8, 19.9, 20.1, 20.2, 20.3, 20.4, 20.5, 20.6, 20.7, 20.8, 20.9, 20.10, 20.11, 20.12, 20.13, 20.14, 20.15, 22.3_
 
-- [ ] 14. Final checkpoint
-  - Run `npm test` and `npm run build`; run the three `cellar smells` commands, one preflight and the MCP smoke list once more; confirm every new `.cypher` file has the header and no query is built by string concatenation (`grep` for template literals in the new files); confirm `src/core` has no Node imports (the existing test passes)
-  - Append the final entry to `docs/ai-use.md`; update `CLAUDE.md` only if it has a command list, adding `smells`, `preflight` and `mcp`
-  - Confirm `git status` is clean and `.kiro/settings/` has no change
-  - Commit the work
-  - _Requirements: 20.5, 21.1 to 21.7_
+  - [ ] 16.3 Add `cellar mcp` and run the command checks
+    - `src/cli/mcp.ts` and its registration in `src/cli/index.ts`: `cellar mcp <store>` checks that the path exists (error to standard error, non-zero exit, no file created), then calls `startMcpServer`; unlike the other commands it does not call `process.exit(0)` after starting and exits when the transport closes
+    - Run `npm run build`; with a scripted stdio session against `stores/lemonade.rl` confirm that only protocol messages reach standard output, that each of the four tools answers, that a missing cell id and an unknown smell name return a tool error naming the problem and the next call still succeeds, and that `truncated` is false at exactly the cap and true above it
+    - Start `relate serve --mcp stdio --database ./stores/lemonade.rl --read-only` with stdin held open, then run `cellar smells` and call each Cellar tool, and confirm they answer without error
+    - Run `npm test` and commit the work
+    - _Requirements: 19.1, 19.3, 19.4, 19.6, 19.7, 20.10, 20.12, 20.13, 20.14, 22.1_
 
-- [ ] 15. MANUAL (USER ONLY, NOT AN EXECUTABLE TASK): connect an agent and run the demo flow
-  - The agent must not mark this task done.
-  - Run `npm install && npm run build`. Open the repo in Claude Code (or another MCP client) and approve the project-scoped `cellar` and `relate` servers from `.mcp.json`. Check the `cellar` server lists four tools.
-  - Ask the agent to explain a total: for example "Why is Summary!C5 that value?" The agent calls `explain_cell` and cites the chain with labels.
-  - Ask it to audit: "Check this workbook for formula problems." The agent calls `find_smells` and reports the five planted errors from `samples/lemonade.errors.md`. Check that it does not say the workbook is correct.
-  - Give it an edit that reaches the plug: "Raise the monthly growth assumption to 7% in samples/lemonade.xlsx." Check that the agent calls `preflight_edit` first, gets `review`, names `Revenue!C20` as a plug that will not update, shows you the warnings and asks before writing.
-  - Let it write the edit (and fix the plug if you agree), re-import, and call `find_smells`. Check it reports what changed.
-  - Also try the same edit with `relate serve` running in the same session, to see both servers answer from one store.
-  - If anything fails, write down the prompt, the tool call and the reply, and send them to the agent.
-  - _Requirements: 22.1, 22.2_
+- [ ] 17. MCP registration and skill file
+  - [ ] 17.1 Write `.mcp.json`
+    - A server `cellar` that runs `node dist/cli/index.js mcp ./stores/lemonade.rl` and a server `relate` that runs `relate serve --mcp stdio --database ./stores/lemonade.rl --read-only`; no `env` block, no secrets, no API keys
+    - Do not touch any file under `.kiro/settings/`
+    - Run `npm test` and commit `.mcp.json`
+    - _Requirements: 21.1, 21.2, 21.3, 22.1_
+
+  - [ ] 17.2 Write the skill file
+    - `.claude/skills/cellar/SKILL.md` with front matter `name: cellar` and a `description` that says to use it when reading, auditing or editing Excel workbooks
+    - Body: import the workbook (`cellar import <file> -o stores/<name>.rl`, re-run after any change); call `explain_cell` to answer why a cell has its value; call `preflight_edit` before any edit with every cell to change, with `block` meaning do not write and `review` meaning show the Warnings, offer the `apply-to-run` suggestion and ask first; after writing, re-import and call `find_smells`; Cellar is read-only and the agent applies edits with its own tools; Cellar checks structure, not business logic, and no Findings does not mean the workbook is correct
+    - Run `npm test` and commit the file
+    - _Requirements: 21.4, 21.5, 21.6, 21.7, 22.1_
+
+- [ ] 18. Final checkpoint - Ensure all tests pass
+  - Ensure all tests pass, ask the user if questions arise.
+  - Add the M4 entry to `docs/ai-use.md` (what the agent wrote and what the user changed) and commit it.
+  - _Requirements: 22.1, 22.4, 22.6_
+
+## Manual task B (USER ONLY, NOT AN EXECUTABLE TASK)
+
+**Requirement 23 demo check. The agent must not execute this and must not mark it complete. It has no checkbox on purpose, so it cannot be started or ticked from the task runner.**
+
+Owner: the project owner. Run after task 18.
+
+1. Run `npm run build`, then connect the Cellar MCP server and the Relate MCP server to an agent through `.mcp.json`.
+2. On `stores/lemonade.rl`, ask the agent to explain a total with `explain_cell`.
+3. Ask the agent to run `find_smells`.
+4. Ask the agent to change `Assumptions!B3` to the value 5, which reaches the plug at `Revenue!C20`.
+5. Confirm `preflight_edit` returns Verdict `review` with a `plug-will-not-update` Warning, and that the agent shows the Warnings before writing.
+
+_Requirements: 23.1, 23.2, 23.3, 23.4_
+
+## Notes
+
+- Tests are limited to `test/golden/smells.test.ts` and the fifteen tests of `test/preflight/preflight.test.ts` (eleven Warning codes, three Verdicts and one unchanged-Store assertion). They are required, not optional.
+- The Correctness Properties in the design have no tests of their own. They are checked by the golden test, the preflight tests and the command checks written into the tasks.
+- The agent never creates the three demo workbooks, never marks Manual task A or Manual task B complete, and never edits `.kiro/settings/`.
+- Regenerated stores are committed only after every committed store has been re-imported and verified (task 2.2).
+- Each task ends with a commit staged by file name, and the commit exists before the task is marked complete.
+
+## Task Dependency Graph
+
+```json
+{
+  "waves": [
+    { "id": 0, "tasks": ["1"] },
+    { "id": 1, "tasks": ["2.1"] },
+    { "id": 2, "tasks": ["2.2"] },
+    { "id": 3, "tasks": ["3.1"] },
+    { "id": 4, "tasks": ["3.2"] },
+    { "id": 5, "tasks": ["4.1"] },
+    { "id": 6, "tasks": ["4.2"] },
+    { "id": 7, "tasks": ["5.1"] },
+    { "id": 8, "tasks": ["5.2"] },
+    { "id": 9, "tasks": ["5.3"] },
+    { "id": 10, "tasks": ["5.4"] },
+    { "id": 11, "tasks": ["5.5"] },
+    { "id": 12, "tasks": ["5.6"] },
+    { "id": 13, "tasks": ["5.7"] },
+    { "id": 14, "tasks": ["6"] },
+    { "id": 15, "tasks": ["7"] },
+    { "id": 16, "tasks": ["8"] },
+    { "id": 17, "tasks": ["9"] },
+    { "id": 18, "tasks": ["10.1"] },
+    { "id": 19, "tasks": ["10.2"] },
+    { "id": 20, "tasks": ["11.1"] },
+    { "id": 21, "tasks": ["11.2"] },
+    { "id": 22, "tasks": ["12.1"] },
+    { "id": 23, "tasks": ["12.2"] },
+    { "id": 24, "tasks": ["13.1"] },
+    { "id": 25, "tasks": ["13.2"] },
+    { "id": 26, "tasks": ["14.1"] },
+    { "id": 27, "tasks": ["14.2"] },
+    { "id": 28, "tasks": ["15"] },
+    { "id": 29, "tasks": ["16.1"] },
+    { "id": 30, "tasks": ["16.2"] },
+    { "id": 31, "tasks": ["16.3"] },
+    { "id": 32, "tasks": ["17.1"] },
+    { "id": 33, "tasks": ["17.2"] },
+    { "id": 34, "tasks": ["18"] }
+  ]
+}
+```
