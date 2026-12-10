@@ -1,9 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseQueryFile } from '../core/queryfile.js';
+import type { PreflightQueries } from '../core/preflight/types.js';
 import { SEVERITY_ORDER, SmellQueryError, type Severity, type SmellQuery } from '../core/smells.js';
 
 const SMELLS_DIR = new URL('../../queries/smells/', import.meta.url);
+const PREFLIGHT_DIR = new URL('../../queries/preflight/', import.meta.url);
+const PREFLIGHT_NAMES = ['sheets', 'names', 'cells', 'neighbours', 'plugs', 'readers', 'covered'] as const;
 const FIELDS = ['name', 'title', 'why', 'severity', 'params'] as const;
 
 /** Reads every `*.cypher` file in `queries/smells/`, sorted by file name. */
@@ -33,4 +36,21 @@ export function loadSmellQueries(): SmellQuery[] {
       text: statement,
     };
   });
+}
+
+/** Reads the seven files in `queries/preflight/` and returns their statement text. */
+export function loadPreflightQueries(): PreflightQueries {
+  const out: Record<string, string> = {};
+  for (const name of PREFLIGHT_NAMES) {
+    const file = `${name}.cypher`;
+    const { header, statement } = parseQueryFile(readFileSync(new URL(file, PREFLIGHT_DIR), 'utf8'));
+    for (const f of FIELDS) {
+      if (!(f in header)) throw new SmellQueryError(file, `header is missing "${f}"`);
+    }
+    if (header.name !== name) {
+      throw new SmellQueryError(file, `header name "${header.name}" does not match file name "${name}"`);
+    }
+    out[name] = statement;
+  }
+  return out as unknown as PreflightQueries;
 }
