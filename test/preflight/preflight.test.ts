@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { preflightEdits } from '../../src/core/preflight/index.js';
 import type { Edit } from '../../src/core/preflight/types.js';
-import { basicFixture, runFixture } from './fixtures.js';
+import { basicFixture, rangeFixture, runFixture } from './fixtures.js';
 
 async function run(edits: Edit[]) {
   const { runner, queries } = await basicFixture();
@@ -147,5 +147,60 @@ describe('preflight runs and cycles', () => {
     ]);
     const w = report.warnings.filter((x) => x.code === 'creates-cycle');
     expect(w.map((x) => x.cell).sort()).toEqual(['Data!A1', 'Data!B2']);
+  });
+});
+
+// Range, read, ok-verdict and unchanged-Store tests (stages 8 and 9).
+// Property 13: Preflight never changes the Store.
+// Property 19: Range and read warnings describe exactly the changed ranges and new references.
+// **Validates: Requirements 14.8, 15.4, 17.5, 17.6, 18.4**
+describe('preflight ranges, reads, ok verdict and unchanged Store', () => {
+  it('range-changes: SUM(A1:A5) edited to SUM(A1:A3) names the two cells that stop being counted', async () => {
+    const { runner, queries } = await rangeFixture();
+    const report = await preflightEdits(runner, queries, [{ cell: 'Data!T1', formula: '=SUM(A1:A3)' }]);
+    const w = report.warnings.filter((x) => x.code === 'range-changes');
+    expect(w).toHaveLength(1);
+    expect(w[0].cell).toBe('Data!T1');
+    expect(w[0].severity).toBe('medium');
+    expect(w[0].stops_counted).toEqual(['Data!A4', 'Data!A5']);
+    expect(w[0].starts_counted).toEqual([]);
+  });
+
+  it('reads-blank-or-text: =A1*Z9 reads a blank cell inside the used range', async () => {
+    const { runner, queries } = await rangeFixture();
+    const report = await preflightEdits(runner, queries, [{ cell: 'Data!B1', formula: '=A1*Z9' }]);
+    const w = report.warnings.filter((x) => x.code === 'reads-blank-or-text');
+    expect(w).toHaveLength(1);
+    expect(w[0].cell).toBe('Data!B1');
+    expect(w[0].message).toContain('Data!Z9');
+    expect(w[0].severity).toBe('medium');
+  });
+
+  it('verdict ok: a value edit with dependents and no plug', async () => {
+    const { runner, queries } = await basicFixture();
+    const report = await preflightEdits(runner, queries, [{ cell: 'Data!A1', value: 5 }]);
+    expect(report.verdict).toBe('ok');
+    expect(report.warnings).toEqual([]);
+    expect(report.changes).toEqual({ cells: 1, outputs: ['Data!B1'], max_steps: 1 });
+  });
+
+  it('unchanged Store: node count, relationship count and Cell digest match before and after', async () => {
+    const { runner, queries } = await runFixture(4);
+    const snapshot = async () => {
+      const nodes = await runner.run('MATCH (n) RETURN count(n) AS n');
+      const rels = await runner.run('MATCH ()-[r]->() RETURN count(r) AS n');
+      const cells = await runner.run(
+        'MATCH (c:Cell) RETURN c.id AS id, c.kind AS kind, c.value AS value, c.formula AS formula, ' +
+          'c.r1c1 AS r1c1, c.arith AS arith, c.scc AS scc ORDER BY id',
+      );
+      return { nodes: nodes[0].n, rels: rels[0].n, digest: JSON.stringify(cells) };
+    };
+    const before = await snapshot();
+    await preflightEdits(runner, queries, [
+      { cell: 'Data!A3', value: 10 },
+      { cell: 'Data!B3', formula: '=A4' },
+      { cell: 'Nope!A1', value: 1 },
+    ]);
+    expect(await snapshot()).toEqual(before);
   });
 });

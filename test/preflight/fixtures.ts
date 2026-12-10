@@ -76,3 +76,10 @@ export async function basicFixture(): Promise<PreflightFixture> {
   await loadBatch(runner, batch);
   return { runner, queries: loadPreflightQueries() };
 }
+
+/** A sheet `Data` with values A1:A5, `T1 =SUM(A1:A5)`, and a used range A1:Z10 (set by Z10) so `Z9` is blank inside it. */
+export async function rangeFixture(): Promise<PreflightFixture> {
+  const cells: Record<string, Spec> = { T1: { f: 'SUM(A1:A5)', v: 15 }, Z10: { v: 0 } };
+  for (let r = 1; r <= 5; r++) cells[`A${r}`] = { v: r };
+  return loadSheet('Data', cells, 'A1:Z10');
+}
