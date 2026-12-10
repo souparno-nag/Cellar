@@ -503,7 +503,7 @@ The stage numbers differ from the guide's check numbers by one for the context l
 | An `operand-ref` token with no sheet prefix that is not an address, matches the name grammar and is not a defined name (workbook scope or the edit's sheet scope) | `unresolved-reference`, message names the name |
 | Any other `operand-ref` for which `resolveOperand` returns no ref and a `broken-ref` reason | `invalid-formula`, message names the token |
 
-The resolver reports an undefined name, a missing sheet and a literal `#REF!` all as `broken-ref`, so these rules look at the tokens to tell them apart. Every matching condition for an edit adds a Warning, so the user can fix them in one pass. 3D, external, table, spill and dynamic constructs are not validity errors; they only make a formula untraceable, as in the importer, and produce no Warning.
+The resolver reports an undefined name, a missing sheet and a literal `#REF!` all as `broken-ref`, so these rules look at the tokens to tell them apart. Every matching condition for an edit adds a Warning, so the user can fix them in one pass. 3D, external, table, spill and dynamic constructs are not validity errors. For a valid edit they add one `untraceable-formula` Warning (severity `medium`, Req 16.11) naming the construct and stating that its targets are not in the checks, so an `ok` verdict on such an edit is never silent.
 
 A valid edit is one with no Warning from stages 1 and 2. Stages 3 to 9 run for valid edits only (Req 16.6). Warnings of the other edits are kept.
 
@@ -568,13 +568,14 @@ export interface PreflightReport {
 | `breaks-run` | high | no |
 | `range-changes` | medium | no |
 | `reads-blank-or-text` | medium | no |
+| `untraceable-formula` | medium | no |
 | `fixes-run` | info | no |
 
-Verdict rule (a pure function of the warning list): any code from the blocking set gives `block`; otherwise any warning with severity `high` gives `review`; otherwise `ok`. A report with only `fixes-run`, `range-changes` or `reads-blank-or-text` warnings is `ok`.
+Verdict rule (a pure function of the warning list): any code from the blocking set gives `block`; otherwise any warning with severity `high` gives `review`; otherwise `ok`. A report with only `fixes-run`, `range-changes`, `reads-blank-or-text` or `untraceable-formula` warnings is `ok`.
 
 Caps and truncation: `changes.outputs`, `Warning.cells`, `stops_counted`, `starts_counted` and `Suggestion.cells` hold at most 50 entries. The stages produce, or fetch, one more than the cap, and `takeCapped` trims and reports. `truncated` is the OR of every list's flag, so it is `false` when every list has at most 50 entries, including exactly 50. The `warnings` array itself is not capped by the requirements; see the open points.
 
-Determinism (Req 15.11): the report contains no timestamps or random values. Warnings are sorted by code rank (`unknown-cell`, `invalid-formula`, `unresolved-reference`, `broken-reference`, `formula-to-value`, `creates-cycle`, `breaks-run`, `plug-will-not-update`, `range-changes`, `reads-blank-or-text`, `fixes-run`), then `cell`, then `message`. Lists of cells are in id order. Every Store query that feeds a list has an `ORDER BY` or is sorted in TypeScript.
+Determinism (Req 15.11): the report contains no timestamps or random values. Warnings are sorted by code rank (`unknown-cell`, `invalid-formula`, `unresolved-reference`, `broken-reference`, `formula-to-value`, `creates-cycle`, `breaks-run`, `plug-will-not-update`, `range-changes`, `reads-blank-or-text`, `untraceable-formula`, `fixes-run`), then `cell`, then `message`. Lists of cells are in id order. Every Store query that feeds a list has an `ORDER BY` or is sorted in TypeScript.
 
 Never-write guarantee (Req 14.8): the Runner is opened with `readOnly: true`, so Relate refuses a write. Every preflight query is a `MATCH`/`RETURN` statement. The preflight tests assert the Store's node and relationship counts and a digest of every Cell's properties are the same before and after a run.
 
@@ -582,7 +583,7 @@ Never-write guarantee (Req 14.8): the Runner is opened with `readOnly: true`, so
 
 `src/mcp/server.ts` exports `startMcpServer(store: string): Promise<void>`. `cellar mcp <store>` checks that the path exists (error to standard error, exit 1, no file created), then calls it. The server:
 
-1. opens `new NodeRunner(store, { readOnly: true })` once, loads smell and preflight queries once;
+1. loads smell and preflight queries once, and opens `new NodeRunner(store, { readOnly: true })` inside each tool call, keeping no connection between calls (Req 19.10). Import deletes and rewrites the `.rl` file, so a connection held from startup would keep answering from the old Store, and the Agent_Contract's re-import then `find_smells` check would report stale findings. A read-only open of a checkpointed Store costs about 50 ms;
 2. creates `new McpServer({ name: 'cellar', version })` from `@modelcontextprotocol/sdk/server/mcp.js` and registers the four tools with `registerTool`;
 3. connects a `StdioServerTransport` and stays alive until the transport closes.
 
@@ -654,7 +655,7 @@ Front matter: `name: cellar`; `description: Use when reading, auditing or editin
 
 Body outline, following the guide's template:
 
-1. Import: `npx cellar import <file> -o stores/<name>.rl`; re-run after any change to the file. (The skill uses the command name; the project's `bin` provides it.)
+1. Import: `node dist/cli/index.js import <file> -o stores/<name>.rl`; re-run after any change to the file. Every command in the skill uses `node dist/cli/index.js`, never `npx cellar`: Cellar is a private package that is not on the PATH, and `npx cellar` would download and run an unrelated npm package named `cellar` (Req 21.8).
 2. To answer "why is X this value", call `explain_cell` and cite the chain.
 3. Before any edit, call `preflight_edit` with every cell to be changed. `block`: do not write, explain why. `review`: show the warnings, offer the `apply-to-run` suggestion, ask before writing.
 4. After writing, re-import and call `find_smells`; report anything new.
@@ -707,7 +708,7 @@ Evidence keys per smell:
 
 ### Preflight types
 
-`Edit`, `Warning`, `Suggestion` and `PreflightReport` are given above. `WarningCode` is the union of the eleven codes in the severity table.
+`Edit`, `Warning`, `Suggestion` and `PreflightReport` are given above. `WarningCode` is the union of the twelve codes in the severity table.
 
 ## Correctness Properties
 
@@ -716,7 +717,7 @@ Evidence keys per smell:
 The workspace scope-guard and the `testing` steering allow only two test files in this spec: the smells golden test and the preflight tests. They forbid more. Properties here are therefore specifications, and each says how it is checked. No property gets its own property-based test, and `fast-check` is not used by this spec. The "Validated by" line names the vehicle:
 
 - **Golden** is `test/golden/smells.test.ts` with `smells.expected.json`.
-- **Preflight tests** are the fifteen tests of Req 18 (eleven codes, three verdicts, one unchanged-Store assertion).
+- **Preflight tests** are the sixteen tests of Req 18 (twelve codes, three verdicts, one unchanged-Store assertion).
 - **Command check** means running the CLI or the MCP server and comparing with the Answer_Key, as in Req 13 and Req 23.
 
 Reflection on redundancy: the per-orientation and starts-late variants of each smell are folded into one property per smell. The cap rule for three MCP tools and for preflight is one property. The verdict property subsumes the severity mapping, because the severity of a code decides the verdict.
@@ -924,7 +925,7 @@ Property-based testing applies to this feature in principle, because smells and 
 **Tests added (and only these):**
 
 1. `test/golden/smells.test.ts` (Req 10). It builds `smells.xlsx` into an in-memory Store, checks every query's column set, runs every smell and requires the findings to equal `smells.expected.json` with no missing and no extra Findings. It also covers the Arith_Flag path through the `Blank` sheet.
-2. `test/preflight/preflight.test.ts` (Req 18). Fifteen tests: one for each of the eleven Warning codes; one for each Verdict (`block`, `review`, `ok`); and one assertion that the Store is unchanged after Preflight runs. They use small in-memory SheetJS workbooks from `test/preflight/fixtures.ts`, `Database.open(':memory:')`, and create no files.
+2. `test/preflight/preflight.test.ts` (Req 18). Sixteen tests: one for each of the twelve Warning codes; one for each Verdict (`block`, `review`, `ok`); and one assertion that the Store is unchanged after Preflight runs. They use small in-memory SheetJS workbooks from `test/preflight/fixtures.ts`, `Database.open(':memory:')`, and create no files.
 
 | Test | Fixture and edit |
 |---|---|
@@ -936,6 +937,7 @@ Property-based testing applies to this feature in principle, because smells and 
 | `plug-will-not-update` | Same run with `B4` typed; value edit on `A3` |
 | `breaks-run` | Same run; formula edit `B3` `=A4`; asserts `apply-to-run` |
 | `fixes-run` | Run with an odd `B3`; edit `B3` to match |
+| `untraceable-formula` | Edit `B1` to `=INDIRECT("A1")`; verdict stays `ok` |
 | `creates-cycle` | `B1 =A1`; edits `A1 =B1`, and a second case with both cells edited |
 | `range-changes` | `T1 =SUM(A1:A5)` edited to `=SUM(A1:A3)`; asserts the two cells that stop being counted |
 | `reads-blank-or-text` | Edit to `=A1*Z9` with `Z9` blank inside the used range |
