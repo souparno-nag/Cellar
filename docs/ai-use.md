@@ -47,3 +47,14 @@ What the AI agent wrote and what the user changed, one entry per milestone check
 
 **User changed:**
 - _Add any edits made during M2 here._
+## M3: Smells
+**Agent wrote:**
+- The `arith` flag (`src/core/formula/arith.ts`) and the re-import of the committed stores with it.
+- The traversal move to `src/core/traversal.ts`.
+- The smells golden workbook builder, the hand-written `samples/golden/smells.expected.json` and `test/golden/smells.test.ts`.
+- The smell runner modules (`src/core/queryfile.ts`, `caps.ts`, `smells.ts`) and the Node-side loader (`src/cli/query-files.ts`).
+- The six smell queries in `queries/smells/` and the `cellar smells` command.
+- The Answer_Key `samples/lemonade.errors.md`, and the demo stores `stores/lemonade.rl`, `stores/lemonade-clean.rl` and `stores/rr-style.rl` imported from the user's workbooks.
+**User changed:**
+- Built `samples/lemonade-clean.xlsx`, `samples/lemonade.xlsx` and `samples/rr-style.xlsx` by hand from the Answer_Key.
+- _Add any other edits made during M3 here._
