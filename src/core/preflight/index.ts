@@ -1,0 +1,30 @@
+// Preflight entry point. No Node built-ins and no @relate/* imports allowed here.
+import type { Runner } from '../runner.js';
+import { buildReport } from './report.js';
+import { loadContext, validateEdit } from './validate.js';
+import type { Edit, PreflightQueries, PreflightReport, Suggestion, Warning } from './types.js';
+
+export type { Edit, PreflightQueries, PreflightReport } from './types.js';
+
+/**
+ * Runs the preflight stages over `edits`, which must already have a valid shape
+ * (exactly one of formula or value each, no duplicate cells, at least one edit).
+ * Later stages run for valid edits only; the Warnings of invalid edits are kept.
+ * The report holds no timestamps or random values.
+ */
+export async function preflightEdits(
+  runner: Runner,
+  queries: PreflightQueries,
+  edits: Edit[],
+): Promise<PreflightReport> {
+  const ctx = await loadContext(runner, queries, edits);
+  const checks = edits.map((e) => validateEdit(ctx, e));
+  const warnings: Warning[] = checks.flatMap((c) => c.warnings);
+  const suggestions: Suggestion[] = [];
+
+  // Valid edits go on to the later stages as they are added.
+  const validEdits = checks.filter((c) => c.valid).map((c) => c.edit);
+  void validEdits;
+
+  return buildReport({ cells: 0, outputs: [], max_steps: 0, warnings, suggestions });
+}
