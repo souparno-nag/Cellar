@@ -59,6 +59,8 @@ Gate_Workbooks: `samples/budget.xlsx` and `samples/edge-cases.xlsx` (authored), 
 2. **Same-named names on different sheets were merged into one node.** Sheet-scoped names now have ids of the form `name:Sheet!Name`; workbook-scoped ids stay `name:Name` (`348a76c`). theresa now has 11 Name nodes instead of 9, and lynn 21 instead of 14.
 3. **Every open replayed the whole write-ahead log.** The import never wrote a snapshot, so each read-only open of the store rebuilt it from the log. `cellar import` now calls `Database.checkpoint()` after loading an on-disk store (`NodeRunner.checkpoint()`, called from `loadToFile`).
 
+4. **The loader set properties slowly.** `CREATE (n:Cell) SET n = r` took 865 ms for lynn's 7,202 cells. Writing the properties inline, `CREATE (n:Cell {a1: r.a1, col: r.col, ...})`, took 275 ms and stored the same 96,714 properties. Indexes, batch size and disk versus memory made no measurable difference. The loader now builds the inline map from the row keys (`propMap` in `src/cli/loader.ts`), for nodes and relationships. Keys are checked against an identifier pattern; values still go only in `$rows`.
+
 ### Imports
 
 Wall time of the built CLI, one run each, except lynn (median of 5).
@@ -67,12 +69,13 @@ Wall time of the built CLI, one run each, except lynn (median of 5).
 |---|---|---|---|---|---|---|---|---|
 | budget | 3 | 72 | 44 | 4 | 1 | 100.0% | none | 0.39 s |
 | edge-cases | 2 | 29 | 10 | 2 | 0 | 80.0% | dynamic 2 | 0.35 s |
-| lynn_blair 152 | 5 | 7,202 | 1,398 | 216 | 21 | 98.4% | broken-ref 22 | 3.19 s |
+| lynn_blair 152 | 5 | 7,202 | 1,398 | 216 | 21 | 98.4% | broken-ref 22 | 2.49 s |
 | brad_mckay 11 | 16 | 164 | 62 | 17 | 0 | 100.0% | none | 0.39 s |
 | theresa_staab 156 | 5 | 909 | 369 | 54 | 11 | 98.4% | broken-ref 6 | 0.70 s |
 
-- lynn's import runs were 3154, 3155, 3192, 3254 and 3313 ms, against a 2 s limit: FAIL. The first gate run timed it at 2.80 s in a single run without the checkpoint.
-- Split of one lynn import (two runs, ms): parse 70, derive 55, build 43, open 17, load 2540, checkpoint 200. The checkpoint adds about 0.2 s. Loading the rows takes 2.5 s alone, so the import misses 2 s with or without the checkpoint.
+- lynn's import, median of 5: 2.80 s in the first gate run (one run, no checkpoint), 3.19 s with the checkpoint, and 2.49 s with the faster loader (runs 2444, 2477, 2487, 2501, 2530 ms). Limit 2 s: FAIL.
+- Split before the loader change (two runs, ms): parse 70, derive 55, build 43, open 17, load 2540, checkpoint 200.
+- What is left after the loader change: Node start-up about 0.2 s, parse to build 0.17 s, checkpoint 0.2 s, node rows 0.4 s, relationship rows about 1.5 s. Each relationship statement spends about 150 ms of every 270 ms matching its two endpoints by id, and no rewrite of the statement changed that. Creating each Cell with its HAS_CELL edge in one statement saved only 70 ms and was not kept. The remaining option is Relate's bulk `relate import` from CSV, which would mean rewriting the loader around a subprocess. It was not tried.
 
 ### Trace and impact timing on lynn
 
@@ -123,16 +126,29 @@ Built CLI, median of 5 runs. Targets: the formula with the highest `level`, and 
 
 1. **Links to other workbooks are labelled `broken-ref`, not `external` (lynn, 22 cells).** LibreOffice shows the full link, for example `'file:///U:/MKT/OMA/SUMAUG00.XLS'#$Aug.T45`. Every one refers to a sheet that is not in the workbook (`Aug!T43` to `Aug!T48`, `June!$AA$47`, `'OGE '!$R$47`, `Tenaska!$R$46`, `Texaco!$R$48` and others), and every one has a non-error cached value (for example `July!AA102 = Aug!T45`, cached 185.9). SheetJS drops the book prefix when it reads these `.xls` links. Cellar creates no READS for them either way, so nothing is guessed; only the reason code is wrong. **Accepted for now.** It goes in the README's limitations when the README is written (a later spec).
 2. **theresa_staab's 6 broken-ref cells are genuine.** Each formula contains a literal `#REF!` (for example `Renegade Invoice!H119 = ROUND(#REF!*-#REF!,0)`).
-3. **Timing:** after the checkpoint, trace and impact on lynn pass with about 760 ms to spare. lynn's import (3.19 s) fails its 2 s limit, and the cause is the row load (2.5 s), not the checkpoint.
+3. **Timing:** after the checkpoint, trace and impact on lynn pass with about 760 ms to spare. lynn's import (2.49 s after the loader change) fails its 2 s limit; the relationship rows are the largest part.
+
+### Timing_Check rerun after both fixes
+
+`scripts/time-check.ts`, same 10,002-cell workbook as above, median of 5.
+
+| Command | First run | After fallback | After checkpoint and loader change | Limit | Result |
+|---|---|---|---|---|---|
+| `import` | 3551 ms | 3545 ms | 2649 ms | 2 s | FAIL |
+| `trace Summary!A2` | 1760 ms | 1834 ms | 657 ms | 1 s | pass |
+| `trace Calc!A2500` | 24260 ms | 1849 ms | 757 ms | 1 s | pass |
+| `impact Data!A1` | 22180 ms | 1880 ms | 785 ms | 1 s | pass |
+
+Requirements 14.4 and 15.4 are now met. Requirement 13.9 (import under 2 s) is not: 2.65 s here and 2.49 s on lynn. The script's last line still says the fallback is needed; that refers to `ANY SHORTEST`, which `trace` and `impact` no longer use.
 
 ### Gate status
 
 | Step | Status |
 |---|---|
 | 1. Five Gate_Workbooks | done |
-| 2. Each imports, counts and Parse_Coverage plausible | done; all five import. lynn's import takes 3.19 s against the 2 s limit |
+| 2. Each imports, counts and Parse_Coverage plausible | done; all five import |
 | 3. Sampled precedents match a spreadsheet application | done against LibreOffice's parsed formulas (50 of 50); Excel and the on-screen Trace Precedents were not used |
 | 4. Trace and impact under 1 s on every workbook | done; 74 to 237 ms |
 | 5. Failures recorded | done |
 
-Not passed yet. lynn's import misses the 2 s limit (Requirement 13.9) because loading the rows takes 2.5 s. This needs a decision: speed up the loader, or change the limit.
+**Gate passed, with one exception recorded.** Every gate step is done. Requirement 13.9 is not met: import takes 2.49 s on lynn and 2.65 s on the Timing_Check workbook, against 2 s. The requirement text is unchanged. Meeting it needs either the `relate import` CSV route or a higher limit, which is the owner's decision.
