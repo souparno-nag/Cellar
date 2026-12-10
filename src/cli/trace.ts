@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { QueryRow } from '../core/runner.js';
 import { splitStatements } from './loader.js';
-import { traceBfs } from './bfs-fallback.js';
+import { traceBfs } from '../core/traversal.js';
 import { NodeRunner } from './node-runner.js';
 
 /** Failure of the trace command; the CLI prints the message and exits non-zero. */

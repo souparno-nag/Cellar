@@ -3,7 +3,7 @@
 // and step counts live in TypeScript. Steps count Cell nodes only, so a hop through a Range
 // (READS to the Range, COVERS to a Cell) is one step. trace.cypher and impact.cypher stay in
 // queries/ as the golden-proven reference. Every value is a parameter.
-import type { QueryRow, Runner } from '../core/runner.js';
+import type { QueryRow, Runner } from './runner.js';
 
 const TRACE_HOPS = [
   'UNWIND $frontier AS id MATCH (c:Cell {id: id})-[:READS]->(x:Cell) RETURN DISTINCT x.id AS id',
