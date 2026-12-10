@@ -4,9 +4,13 @@ import type { QueryRow, Runner } from '../core/runner.js';
 interface RelateConnection {
   query(cypher: string, params?: Record<string, unknown>): { rows: unknown[] };
 }
+interface RelateDatabase {
+  connect(): RelateConnection;
+  checkpoint(): void;
+}
 interface RelateModule {
   Database: {
-    open(path: string, opts?: { readOnly?: boolean }): { connect(): RelateConnection };
+    open(path: string, opts?: { readOnly?: boolean }): RelateDatabase;
   };
   RelateError?: new (...args: never[]) => Error;
 }
@@ -41,12 +45,14 @@ function isRelateError(e: unknown): e is Error & { gqlStatus?: string; code?: st
  * The Node client has no close method; process exit releases the store.
  */
 export class NodeRunner implements Runner {
+  private readonly db: RelateDatabase;
   private readonly conn: RelateConnection;
 
   constructor(path: string, options: { readOnly?: boolean } = {}) {
     const readOnly = options.readOnly ?? true;
     try {
-      this.conn = relate.Database.open(path, { readOnly }).connect();
+      this.db = relate.Database.open(path, { readOnly });
+      this.conn = this.db.connect();
     } catch (e) {
       throw NodeRunner.wrap(e);
     }
@@ -56,6 +62,18 @@ export class NodeRunner implements Runner {
     try {
       const result = params === undefined ? this.conn.query(cypher) : this.conn.query(cypher, params);
       return result.rows as QueryRow[];
+    } catch (e) {
+      throw NodeRunner.wrap(e);
+    }
+  }
+
+  /**
+   * Write a snapshot of the store to disk. Without one, every later open replays
+   * the whole write-ahead log. Refused on a read-only open.
+   */
+  checkpoint(): void {
+    try {
+      this.db.checkpoint();
     } catch (e) {
       throw NodeRunner.wrap(e);
     }

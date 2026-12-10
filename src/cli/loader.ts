@@ -138,13 +138,17 @@ export async function loadBatch(runner: Runner, batch: GraphBatch, options: Load
 /**
  * Writes a batch to a `.rl` file. Deletes any existing file first, and deletes the
  * partial file if anything fails. Pass `:memory:` to skip the file handling.
+ * After loading it checkpoints, so later read-only opens load a snapshot
+ * instead of replaying the write-ahead log.
  */
 export async function loadToFile(path: string, batch: GraphBatch, options: LoadOptions = {}): Promise<LoadStats> {
   const onDisk = path !== ':memory:';
   if (onDisk) rmSync(path, { recursive: true, force: true });
   try {
     const runner = new NodeRunner(path, { readOnly: false });
-    return await loadBatch(runner, batch, options);
+    const stats = await loadBatch(runner, batch, options);
+    if (onDisk) runner.checkpoint();
+    return stats;
   } catch (e) {
     if (onDisk && existsSync(path)) rmSync(path, { recursive: true, force: true });
     throw e;
