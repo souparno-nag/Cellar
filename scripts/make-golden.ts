@@ -1,4 +1,4 @@
-// Golden workbook generator (M1). Writes nine mini-workbooks with SheetJS into samples/golden/.
+// Golden workbook generator (M1). Writes ten mini-workbooks with SheetJS into samples/golden/.
 // Run: node --experimental-strip-types scripts/make-golden.ts
 //
 // Every formula cell is written with both its formula (`f`) and a cached value (`v`),
@@ -75,6 +75,103 @@ function build(sheets: SheetSpec[], names: Names = []): XLSX.WorkBook {
   }
   if (names.length) wb.Workbook = { ...(wb.Workbook ?? {}), Names: names };
   return wb;
+}
+
+// Smells golden workbook (cellar-analysis task 3.1). Layout follows design.md "Smells golden workbook".
+function colLetter(i: number): string {
+  return String.fromCharCode(65 + i);
+}
+
+function smellsWorkbook(): XLSX.WorkBook {
+  // Numbers 1..n down a column starting at `row`.
+  const nums = (cells: Record<string, Spec>, col: string, from: number, to: number) => {
+    for (let r = from; r <= to; r++) cells[`${col}${r}`] = { v: r - from + 1 };
+  };
+
+  // Incons
+  const incons: Record<string, Spec> = {};
+  nums(incons, 'A', 1, 7);
+  const bRefs = [1, 2, 3, 5, 5, 6, 7];
+  bRefs.forEach((n, i) => { incons[`B${i + 1}`] = { f: `A${n}`, v: n }; });
+  for (let i = 0; i < 7; i++) {
+    const c = colLetter(3 + i); // D..J
+    incons[`${c}1`] = { v: i + 1 };
+    incons[`${c}2`] = c === 'G' ? { f: 'H1', v: 5 } : { f: `${c}1`, v: i + 1 };
+  }
+  for (let r = 1; r <= 5; r++) incons[`M${r}`] = { f: r % 2 ? '$A$1' : '$A$2', v: r % 2 ? 1 : 2 };
+  for (let r = 10; r <= 14; r++) {
+    for (let c = 1; c <= 5; c++) { // B..F
+      const addr = `${colLetter(c)}${r}`;
+      incons[addr] = addr === 'D12' ? { f: '$A$2', v: 2 } : { f: '$A$1', v: 1 };
+    }
+  }
+
+  // Plugs
+  const plugs: Record<string, Spec> = {};
+  nums(plugs, 'A', 1, 7);
+  for (let r = 1; r <= 7; r++) plugs[`B${r}`] = r === 4 ? { v: 99 } : { f: `A${r}`, v: r };
+  for (let i = 0; i < 7; i++) {
+    const c = colLetter(3 + i);
+    plugs[`${c}1`] = { v: i + 1 };
+    plugs[`${c}2`] = c === 'G' ? { v: 77 } : { f: `${c}1`, v: i + 1 };
+  }
+  plugs.A20 = { f: '$A$1', v: 1 }; plugs.B20 = { v: 5 }; plugs.C20 = { f: '$A$2', v: 2 };
+  plugs.M1 = { f: '$A$1', v: 1 }; plugs.M2 = { v: 5 }; plugs.M3 = { f: '$A$2', v: 2 };
+  plugs.Q1 = { v: 'Total' }; plugs.Q2 = { v: 3 }; plugs.Q3 = { f: '$A$1', v: 1 };
+
+  // Short
+  const short: Record<string, Spec> = {};
+  nums(short, 'A', 1, 10);
+  short.C1 = { f: 'SUM(A1:A7)', v: 28 };
+  nums(short, 'E', 1, 10);
+  short.G1 = { f: 'SUM(E4:E10)', v: 49 };
+  nums(short, 'I', 1, 10);
+  short.K1 = { f: 'SUM(I1:I5)', v: 15 };
+  short.K2 = { f: 'SUM(I6:I10)', v: 40 };
+  nums(short, 'M', 1, 5);
+  short.M6 = { v: 'Total' };
+  short.O1 = { f: 'SUM(M1:M5)', v: 15 };
+  nums(short, 'Q', 1, 4);
+  short.Q5 = { f: 'Q1', v: 1 };
+  short.S1 = { f: 'SUM(Q1:Q4)', v: 10 };
+  nums(short, 'U', 1, 4);
+  short.U6 = { v: 6 };
+  short.W1 = { f: 'SUM(U1:U4)', v: 10 };
+
+  // Const
+  const cnst: Record<string, Spec> = {
+    A1: { v: 10 }, A2: { v: 20 }, A3: { v: 30 },
+    B1: { f: 'A1*0.35', v: 3.5 }, B2: { f: 'A2*0.35', v: 7 }, B3: { f: 'A3*0.35', v: 10.5 },
+    D1: { f: 'A1*0.5', v: 5 }, D2: { f: 'A2*0.5', v: 10 },
+  };
+
+  // Blank
+  const blank: Record<string, Spec> = {
+    A1: { v: 5 }, A2: { v: 'Rate' },
+    C1: { f: 'A1*B1', v: 0 },
+    C2: { f: 'A1*A2', v: '#VALUE!' },
+    C3: { f: 'A2', v: 'Rate' },
+    C4: { f: '-A2', v: '#VALUE!' },
+    C5: { f: 'A1*A1', v: 25 },
+    E1: { v: 1 }, E3: { v: 3 }, F1: { f: 'SUM(E1:E3)', v: 4 },
+  };
+
+  // Cycle
+  const cycle: Record<string, Spec> = {
+    A1: { v: 5 },
+    B1: { f: 'C1+A1', v: 10 }, C1: { f: 'B1+A1', v: 10 },
+    A5: { f: 'A5+A1', v: 5 },
+    A3: { v: 1 }, B3: { f: 'A3', v: 1 }, C3: { f: 'B3', v: 1 },
+  };
+
+  return build([
+    { name: 'Incons', cells: incons },
+    { name: 'Plugs', cells: plugs },
+    { name: 'Short', cells: short },
+    { name: 'Const', cells: cnst },
+    { name: 'Blank', cells: blank },
+    { name: 'Cycle', cells: cycle },
+  ]);
 }
 
 const golden: Record<string, XLSX.WorkBook> = {
@@ -214,6 +311,8 @@ const golden: Record<string, XLSX.WorkBook> = {
       },
     },
   ]),
+
+  smells: smellsWorkbook(),
 };
 
 const here = dirname(fileURLToPath(import.meta.url));
