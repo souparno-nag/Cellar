@@ -152,3 +152,14 @@ Requirements 14.4 and 15.4 are now met. Requirement 13.9 (import under 2 s) is n
 | 5. Failures recorded | done |
 
 **Gate passed.** Every gate step is done. The owner accepted the LibreOffice formula check for step 3. Requirement 13.9 was changed to match the build guide's target: the demo workbook imports in under 2 s, and a workbook of about 10,000 cells in under 3 s. Both measured imports meet it (2.49 s on lynn, 2.65 s on the Timing_Check workbook; budget takes 0.30 s). The `relate import` CSV route was not taken.
+
+## Cellar Analysis: manual task B (MCP demo check)
+
+Run by Kiro on the owner's behalf on 2026-12-10, not by the owner. A scripted MCP client (`@modelcontextprotocol/sdk` stdio client) started the server with the `cellar` command from `.mcp.json` and called the tools on `stores/lemonade.rl`.
+
+- Tools listed: `explain_cell`, `blast_radius`, `find_smells`, `preflight_edit`. The `preflight_edit` description states the Agent_Contract.
+- `explain_cell Summary!B2`: derivation `Summary!B2 = SUM('P&L'!B2:D2) (cached 500667.33); reads P&L!B2 [Revenue; 2025], P&L!C2 [Revenue; 2026], P&L!D2 [Revenue; 2027]`. 100 precedents, `truncated: true`.
+- `find_smells`: the six expected findings from `samples/lemonade.errors.md`, `truncated: false`.
+- `preflight_edit Assumptions!B3 := 5`: verdict `review`, 122 cells change, max 6 steps, `plug-will-not-update` on `Revenue!C20`. `Costs!E20` is correctly absent from the outputs, because the plug cuts its chain to the edit.
+- Not checked: that an LLM agent shows the warnings to the user before writing (Req 23.3). A script has no such behaviour. The tool description instructs it, but the behaviour of a real agent was not observed.
+- Minor: the plug warning appears twice, once for each formula neighbour (`Revenue!C19` and `Revenue!C21`). Not fixed.
