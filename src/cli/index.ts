@@ -2,6 +2,7 @@
 import { Command } from 'commander';
 import { formatSummary, ImportError, runImport } from './import.js';
 import { formatImpact, runImpact } from './impact.js';
+import { runPreflightCommand, type PreflightOptions } from './preflight.js';
 import { formatQuery, runQuery } from './query.js';
 import { formatFindings, runSmellsCommand } from './smells.js';
 import { formatTrace, runTrace } from './trace.js';
@@ -87,4 +88,21 @@ program
     }
   });
 
+program
+  .command('preflight <store>')
+  .description('Check proposed edits against a store before they are made')
+  .option('--cell <id>', 'cell to edit')
+  .option('--formula <formula>', 'new formula for --cell')
+  .option('--value <number>', 'new value for --cell')
+  .option('--edits <path>', 'JSON file with an "edits" list')
+  .action(async (store: string, opts: PreflightOptions) => {
+    try {
+      const report = await runPreflightCommand(store, opts);
+      console.log(JSON.stringify(report, null, 2));
+      process.exit(0);
+    } catch (e) {
+      console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);
+      process.exit(1);
+    }
+  });
 await program.parseAsync(process.argv);
