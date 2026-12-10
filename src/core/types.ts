@@ -108,6 +108,8 @@ export interface CellNodeRow {
   scc: number | null;
   untraceable: boolean;
   reasons: UntraceableReason[];
+  /** True when a formula has infix arithmetic; null on every non-formula Cell. */
+  arith: boolean | null;
 }
 
 export interface RangeNodeRow {

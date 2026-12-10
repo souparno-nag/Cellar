@@ -4,6 +4,7 @@
 
 import { deriveGraphProps, deriveNeighbours } from './derive.js';
 import type { GraphProps, NeighbourDerived } from './derive.js';
+import { hasInfixArithmetic } from './formula/arith.js';
 import { recordConstants, recordFunctions } from './formula/consts.js';
 import { toR1C1 } from './formula/r1c1.js';
 import type { CellRef, RangeRef } from './formula/refs.js';
@@ -51,6 +52,7 @@ interface FormulaAnalysis {
   r1c1: string;
   fns: string[];
   consts: number[];
+  arith: boolean;
 }
 
 interface Analysis {
@@ -145,6 +147,7 @@ function analyse(model: WorkbookModel): Analysis {
         r1c1: toR1C1(c.formula, c.row, c.col, tokens),
         fns: recordFunctions(c.formula, tokens),
         consts: recordConstants(c.formula, tokens),
+        arith: hasInfixArithmetic(tokens),
       });
     }
   }
@@ -304,6 +307,7 @@ export function buildGraphBatch(
         scc: gp ? gp.scc : null,
         untraceable: !!f && f.reasons.length > 0,
         reasons: f ? f.reasons : [],
+        arith: f ? f.arith : null,
       });
       hasCell.push({ from: sheetId(sh.name), to: id });
     }
@@ -328,6 +332,7 @@ export function buildGraphBatch(
       scc: gp ? gp.scc : null,
       untraceable: false,
       reasons: [],
+      arith: null,
     });
     hasCell.push({ from: sheetId(e.sheet), to: id });
   }
