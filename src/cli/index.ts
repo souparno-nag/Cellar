@@ -3,6 +3,7 @@ import { Command } from 'commander';
 import { formatSummary, ImportError, runImport } from './import.js';
 import { formatImpact, runImpact } from './impact.js';
 import { runPreflightCommand, type PreflightOptions } from './preflight.js';
+import { runMcpCommand } from './mcp.js';
 import { formatQuery, runQuery } from './query.js';
 import { formatFindings, runSmellsCommand } from './smells.js';
 import { formatTrace, runTrace } from './trace.js';
@@ -100,6 +101,18 @@ program
       const report = await runPreflightCommand(store, opts);
       console.log(JSON.stringify(report, null, 2));
       process.exit(0);
+    } catch (e) {
+      console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);
+      process.exit(1);
+    }
+  });
+program
+  .command('mcp <store>')
+  .description('Serve a store to AI agents over MCP (stdio)')
+  .action(async (store: string) => {
+    try {
+      // No process.exit(0): the server runs until the transport closes.
+      await runMcpCommand(store);
     } catch (e) {
       console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);
       process.exit(1);
