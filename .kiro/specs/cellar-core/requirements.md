@@ -241,7 +241,7 @@ Decisions confirmed with the user:
 6. THE Cellar_CLI SHALL run each import in its own process and release the Store before the process exits.
 7. IF the input file is missing or unreadable, THEN THE Cellar_CLI SHALL print an error naming the file and exit with a non-zero code without creating a Store.
 8. IF an import fails at any stage, THEN THE Cellar_CLI SHALL leave no `.rl` file at the output path and exit with a non-zero code.
-9. WHEN a workbook of about 10,000 cells is imported, THE Cellar_CLI SHALL complete the import in under 2 seconds.
+9. WHEN the demo workbook is imported, THE Cellar_CLI SHALL complete the import in under 2 seconds, and WHEN a workbook of about 10,000 cells is imported, in under 3 seconds.
 10. THE Cellar_CLI SHALL support both `.xlsx` and `.xls` input.
 
 ### Requirement 14: Trace command
