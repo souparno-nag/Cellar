@@ -3,6 +3,7 @@ import { Command } from 'commander';
 import { formatSummary, ImportError, runImport } from './import.js';
 import { formatImpact, runImpact } from './impact.js';
 import { formatQuery, runQuery } from './query.js';
+import { formatFindings, runSmellsCommand } from './smells.js';
 import { formatTrace, runTrace } from './trace.js';
 
 const program = new Command();
@@ -63,6 +64,22 @@ program
     try {
       const rows = await runQuery(store, cypher);
       console.log(formatQuery(rows));
+      process.exit(0);
+    } catch (e) {
+      console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);
+      process.exit(1);
+    }
+  });
+
+program
+  .command('smells <store>')
+  .description('Report formula smells found in a store')
+  .option('--only <names...>', 'run only these smells (comma or space separated)')
+  .option('--json', 'print findings as JSON')
+  .action(async (store: string, opts: { only?: string[]; json?: boolean }) => {
+    try {
+      const findings = await runSmellsCommand(store, opts.only);
+      console.log(formatFindings(findings, opts.json === true));
       process.exit(0);
     } catch (e) {
       console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);
