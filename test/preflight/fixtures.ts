@@ -29,6 +29,30 @@ export interface PreflightFixture {
   queries: PreflightQueries;
 }
 
+async function loadSheet(name: string, cells: Record<string, Spec>, ref: string): Promise<PreflightFixture> {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, sheetOf(cells, ref), name);
+  const bytes = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+  const model = parseWorkbook(bytes, `${name}.xlsx`);
+  const batch = buildGraphBatch(model, deriveAll(model), META);
+  const runner = new NodeRunner(':memory:', { readOnly: false });
+  await loadBatch(runner, batch);
+  return { runner, queries: loadPreflightQueries() };
+}
+
+/**
+ * A sheet `Data` with inputs A1:A6 and a run B1:B6 of `=A<n>`. When `plugRow` is given, that B cell
+ * is a typed number instead of a formula.
+ */
+export async function runFixture(plugRow?: number): Promise<PreflightFixture> {
+  const cells: Record<string, Spec> = {};
+  for (let r = 1; r <= 6; r++) {
+    cells[`A${r}`] = { v: r };
+    cells[`B${r}`] = r === plugRow ? { v: 99 } : { f: `A${r}`, v: r };
+  }
+  return loadSheet('Data', cells, 'A1:B6');
+}
+
 /** A sheet `Data` with inputs A1:A3, a formula column B1:B3, and B4 blank inside the used range. */
 export async function basicFixture(): Promise<PreflightFixture> {
   const wb = XLSX.utils.book_new();

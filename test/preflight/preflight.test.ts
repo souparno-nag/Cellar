@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { preflightEdits } from '../../src/core/preflight/index.js';
 import type { Edit } from '../../src/core/preflight/types.js';
-import { basicFixture } from './fixtures.js';
+import { basicFixture, runFixture } from './fixtures.js';
 
 async function run(edits: Edit[]) {
   const { runner, queries } = await basicFixture();
@@ -56,5 +56,49 @@ describe('preflight validation', () => {
     expect(w[0].severity).toBe('medium');
     expect(w[0].message).toContain('INDIRECT');
     expect(report.verdict).toBe('ok');
+  });
+});
+
+// Changes, plug and verdict tests (stages 3 to 5).
+// Property 14: An invalid Edit does not hide or add other Edits' results.
+// Property 15: Changes equal the Store's dependents of the valid edited cells.
+// Property 16: Every plug beside an impacted formula of the same shape is reported, and nothing else.
+// **Validates: Requirements 15.2, 15.3, 16.6, 16.7, 16.8, 16.9, 16.10, 17.1**
+describe('preflight changes, plugs and verdict', () => {
+  it('formula-to-value: a value edit on a run formula warns and reports no dependents', async () => {
+    const { runner, queries } = await runFixture();
+    const report = await preflightEdits(runner, queries, [{ cell: 'Data!B3', value: 7 }]);
+    const w = report.warnings.filter((x) => x.code === 'formula-to-value');
+    expect(w).toHaveLength(1);
+    expect(w[0].cell).toBe('Data!B3');
+    expect(report.changes).toEqual({ cells: 0, outputs: [], max_steps: 0 });
+  });
+
+  it('plug-will-not-update: a typed number inside the run keeps its value', async () => {
+    const { runner, queries } = await runFixture(4);
+    const report = await preflightEdits(runner, queries, [{ cell: 'Data!A3', value: 10 }]);
+    const w = report.warnings.filter((x) => x.code === 'plug-will-not-update');
+    expect(w).toHaveLength(1);
+    expect(w[0].cell).toBe('Data!B4');
+    expect(w[0].message).toContain('99');
+    expect(w[0].message).toContain('=A');
+    expect(report.changes).toEqual({ cells: 1, outputs: ['Data!B3'], max_steps: 1 });
+  });
+
+  it('verdict block: an invalid edit blocks but the valid edit keeps its results', async () => {
+    const { runner, queries } = await basicFixture();
+    const report = await preflightEdits(runner, queries, [
+      { cell: 'Data!A1', value: 5 },
+      { cell: 'Nope!A1', value: 1 },
+    ]);
+    expect(report.verdict).toBe('block');
+    expect(report.warnings.filter((x) => x.code === 'unknown-cell').map((x) => x.cell)).toEqual(['Nope!A1']);
+    expect(report.changes).toEqual({ cells: 1, outputs: ['Data!B1'], max_steps: 1 });
+  });
+
+  it('verdict review: the plug case without an invalid edit', async () => {
+    const { runner, queries } = await runFixture(4);
+    const report = await preflightEdits(runner, queries, [{ cell: 'Data!A3', value: 10 }]);
+    expect(report.verdict).toBe('review');
   });
 });
