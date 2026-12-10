@@ -1,436 +1,955 @@
-# Design Document
+# Design Document: Cellar Analysis
 
 ## Overview
 
-Cellar Analysis adds three things on top of the Cellar Core store:
+Cellar Analysis adds the checking layer on top of the finished Cellar Core: six v1 smells and `cellar smells`, edit preflight and `cellar preflight`, a stdio MCP server with four tools, `.mcp.json`, and a Claude Code skill. It covers milestones M3 and M4 of the build guide.
 
-1. **Smells.** Six Cypher files in `queries/smells/`, a runner, and `cellar smells`.
-2. **Preflight.** A pipeline of eight checks over a list of proposed edits, in `src/core/preflight.ts`, with its queries in `queries/preflight/`, and `cellar preflight`.
-3. **Agent layer.** `src/mcp/server.ts` with four tools, `cellar mcp`, `.mcp.json` and `.claude/skills/cellar/SKILL.md`.
+The design reuses Core as it is. A `.rl` Store is opened read-only by every command in this spec. Core gets three narrow changes: the breadth-first traversal moves from `src/cli` to `src/core`, the importer adds the `arith` Cell property, and the committed stores are re-imported.
 
-The design follows the build guide's "Query and smell pack", "Preflight edit" and "Agent layer" sections. This document states only what the guide leaves open: module boundaries, exact columns, the smell refinements found while reading the sketches against the demo workbook, the preflight algorithms, and the tool schemas.
+Key decisions, with the reason for each:
 
-Cellar Core is not reworked. The only change to it is the `arith` property and the move of the breadth-first search into `src/core`.
+| Decision | Reason |
+|---|---|
+| All smell logic is Cypher in `queries/smells/*.cypher`; the runner only discovers, runs, validates and sorts | A later spec adds a smell by adding a file (Req 3.5). The browser page can reuse the same files. |
+| Preflight and the MCP tools use the TypeScript breadth-first search, not `impact.cypher` | `ANY SHORTEST` took 24 s on a long chain (`docs/spike-notes.md`). |
+| Preflight logic lives in `src/core/preflight/` and takes only a `Runner`, query text and the existing tokenizer and resolver | The CLI and the MCP server share it, and it passes the no-Node-imports check (Req 14.9, 22.2). |
+| Core code never reads files. Query text is passed in by a Node-side loader in `src/cli/query-files.ts` | `src/core` imports no Node built-ins. |
+| `inconsistent-formula` has a Run_Qualification_Gate defined as "anchored run" (see Smell queries) | The requirements name the gate but do not define it. This definition removes alternating patterns and three-cell runs, which the build guide's sketch flags wrongly. |
+| `.mcp.json` starts Cellar with `node dist/cli/index.js mcp ./stores/lemonade.rl` | A package cannot be started by `npx cellar` from its own root without being linked, and `dist/` is built by `npm run build`. This is the same program as `cellar mcp`. The owner may prefer `npx cellar`; the change is one line. |
+| A Warning may carry extra optional keys (`cells`, `stops_counted`, `starts_counted`) | Req 15.1 caps "each list of cells in warnings", so warnings do carry lists. The listed keys are a superset of the required ones. |
+| `apply-to-run` lists every Cell of the Run, including the edited Cell | Req 17.2 says "every Cell of the Run". The build guide's example leaves the edited cell out. This follows the requirement. |
+
+Points the owner should confirm are listed at the end of the Error Handling section.
 
 ## Architecture
 
 ```mermaid
-graph TD
-  subgraph core["src/core (no Node built-ins, no @relate/*)"]
-    trav["traversal.ts<br/>traceBfs, impactBfs (moved)"]
-    arith["formula/arith.ts<br/>usesArithmetic(tokens)"]
-    qlib["queries.ts<br/>QueryFile type, header parser"]
-    smells["smells.ts<br/>runSmells(runner, files, opts)"]
-    pre["preflight.ts<br/>preflight(runner, files, edits)"]
-    existing["tokenizer, resolver, r1c1 (existing)"]
-  end
-  subgraph cli["src/cli"]
-    qfiles["query-files.ts<br/>reads queries/**/*.cypher"]
-    cmdsm["smells.ts"]
-    cmdpre["preflight.ts"]
-    cmdmcp["mcp.ts"]
-    nr["node-runner.ts (existing)"]
-  end
-  subgraph mcp["src/mcp"]
-    srv["server.ts<br/>4 tools"]
-  end
-  qfiles --> smells
-  qfiles --> pre
-  cmdsm --> smells
-  cmdpre --> pre
-  cmdmcp --> srv
-  srv --> trav
-  srv --> smells
-  srv --> pre
-  pre --> trav
-  pre --> existing
-  pre --> arith
-  nr --> store[(".rl Store, read-only")]
+flowchart LR
+    subgraph Node["Node side (src/cli, src/mcp)"]
+        CLI["cellar CLI<br/>smells · preflight · mcp"]
+        MCP["Cellar_MCP_Server<br/>explain_cell · blast_radius<br/>find_smells · preflight_edit"]
+        QF["query-files.ts<br/>reads queries/*.cypher"]
+        NR["NodeRunner<br/>readOnly: true"]
+    end
+    subgraph Core["src/core (no Node built-ins)"]
+        SM["smells.ts<br/>run · validate · sort · filter"]
+        PF["preflight/*<br/>stages 1 to 10"]
+        TR["traversal.ts<br/>traceBfs · impactBfs (moved)"]
+        EX["explain.ts<br/>explain · blast radius"]
+        FM["formula/*<br/>tokenizer · resolver · r1c1 · arith"]
+    end
+    Q[("queries/smells/*.cypher<br/>queries/preflight/*.cypher")]
+    S[(".rl Store")]
+    CLI --> QF
+    MCP --> QF
+    QF --> Q
+    CLI --> SM
+    CLI --> PF
+    MCP --> SM
+    MCP --> PF
+    MCP --> EX
+    EX --> TR
+    PF --> TR
+    PF --> FM
+    SM --> NR
+    PF --> NR
+    TR --> NR
+    NR --> S
 ```
 
-**Boundary rule.** `src/core` never reads files and never imports `@relate/*`. File reading (`queries/**/*.cypher`) lives in `src/cli/query-files.ts`; the core receives the text. `src/mcp` imports from `src/cli` (Node runner, query files) and `src/core`. The MCP server is a Node program, so this is allowed.
+The Store is never written by anything in this spec. Import is the only writer and it runs in its own process.
 
-**Process model.** `cellar smells`, `cellar preflight` and `cellar mcp` each open the Store with `new NodeRunner(path, { readOnly: true })` in their own process and never write. Two read-only opens of one store work side by side, so the MCP server can run while `relate serve --mcp stdio --read-only` has the same file open (checked 2026-12-10).
+### Module layout
 
-### Module layout (new and moved files)
+New and changed files. Files marked "moved" keep their behaviour.
 
 ```text
 src/core/
-  traversal.ts            # moved from src/cli/bfs-fallback.ts (git mv)
-  formula/arith.ts        # usesArithmetic(tokens): boolean
-  queries.ts              # QueryFile, parseHeader, severity order
-  smells.ts               # runSmells, SMELL_NAMES-independent (names come from the files)
-  preflight.ts            # pipeline, warning codes, verdict
+  traversal.ts              moved from src/cli/bfs-fallback.ts (traceBfs, impactBfs; unchanged code)
+  queryfile.ts              parseQueryFile(text): { header, statement } for the // name/title/why/severity/params header
+  smells.ts                 SmellQuery, Finding, runSmells, sortFindings, filterFindings, SmellQueryError
+  caps.ts                   takeCapped(items, cap): { items, truncated }
+  explain.ts                explainCell, blastRadius (shared by the MCP tools)
+  formula/arith.ts          hasInfixArithmetic(tokens)
+  graph.ts                  changed: FormulaAnalysis.arith, CellNodeRow.arith (only importer change)
+  types.ts                  changed: CellNodeRow gains arith: boolean | null
+  preflight/
+    types.ts                Edit, PreflightReport, Warning, Suggestion, PreflightQueries
+    address.ts              parseCellId, parseUsedRange, candidate id enumeration
+    store.ts                reads sheets, names and cell state through the Runner
+    validate.ts             stages 1 and 2 (unknown-cell, invalid-formula, unresolved-reference, broken-reference)
+    blast.ts                stages 3 and 4 (changes, formula-to-value)
+    plugs.ts                stage 5
+    runs.ts                 stage 6 (breaks-run, fixes-run, Run walk)
+    cycles.ts               stage 7 (creates-cycle, overlay search)
+    ranges.ts               stage 8 (range-changes)
+    reads.ts                stage 9 (reads-blank-or-text)
+    report.ts               stage 10 (sort, caps, truncated, verdict)
+    index.ts                preflightEdits(runner, queries, edits)
 src/cli/
-  query-files.ts          # loadQueryFiles('smells' | 'preflight') -> QueryFile[]
-  smells.ts               # runSmellsCommand, formatFindings
-  preflight.ts            # input parsing, formatReport
-  mcp.ts                  # starts the server for a store path
-src/mcp/server.ts         # createServer(runner, files) + stdio start
-queries/smells/*.cypher   # six files
-queries/preflight/*.cypher
-samples/golden/smells.xlsx, smells.expected.json
-samples/lemonade.xlsx, lemonade-clean.xlsx, rr-style.xlsx, lemonade.errors.md   # user-authored
-stores/lemonade.rl, lemonade-clean.rl, rr-style.rl
+  query-files.ts            loadSmellQueries(), loadPreflightQueries() (fs, path from import.meta.url)
+  smells.ts                 runSmellsCommand, formatFindings
+  preflight.ts              runPreflightCommand, edit-argument parsing
+  mcp.ts                    `cellar mcp <store>` launcher
+  index.ts                  changed: three new commands
+  trace.ts, impact.ts       changed: import from ../core/traversal.js
+src/mcp/
+  server.ts                 startMcpServer(store), tool registration, error wrapping
+queries/smells/             six files, one per smell
+queries/preflight/          sheets, names, cells, neighbours, plugs, readers, covered
+scripts/make-golden.ts      changed: writes samples/golden/smells.xlsx
+samples/golden/smells.xlsx, samples/golden/smells.expected.json
+samples/lemonade.errors.md  Answer_Key (agent writes the text; the user builds the workbooks)
+test/golden/smells.test.ts
+test/preflight/preflight.test.ts, test/preflight/fixtures.ts
 .mcp.json
 .claude/skills/cellar/SKILL.md
-test/golden/ (smells added to the two existing golden test files)
-test/preflight.test.ts
+package.json                changed: @modelcontextprotocol/sdk, zod
+docs/ai-use.md              entries at the end of M3 and M4
 ```
 
-## Components and interfaces
+`src/core/traversal.ts` depends only on `Runner`. It is moved with `smart_relocate` so `trace.ts`, `impact.ts` and the existing tests keep their imports. The file name changes from `bfs-fallback.ts`; the exported names `traceBfs` and `impactBfs` do not.
 
-### Importer change: `arith`
+`package.json` gets `@modelcontextprotocol/sdk` (1.x, Node 18 or later, peer `zod ^3.25 || ^4`) and `zod`. Neither needs an API key.
 
-`src/core/formula/arith.ts` exports `usesArithmetic(tokens: Token[]): boolean`: true if any token has type `operator` and its text is one of `+ - * / ^` (the tokenizer's prefix and infix operator types both count). Strings and quoted sheet names are single operand tokens, so characters inside them never count. `graph.ts` calls it for each formula cell and sets `arith` on the Cell row; non-formula rows carry no `arith`. The loader already writes whatever keys a row has, and strips nulls, so no loader change is needed. `CellNodeRow` gains an optional `arith?: boolean`.
+### The query-file contract
 
-### Shared traversal
-
-`src/cli/bfs-fallback.ts` moves to `src/core/traversal.ts` unchanged except for an optional `{ maxSteps?: number }` argument on `traceBfs`, which stops the search after that many levels. `trace.ts` and `impact.ts` change only their import path. `queries/trace.cypher` and `queries/impact.cypher` stay as the golden-proven reference. Preflight and the MCP tools call `traceBfs` and `impactBfs`.
-
-### Query files
-
-```ts
-// src/core/queries.ts
-export type Severity = 'high' | 'medium' | 'low' | 'info';
-export const SEVERITY_ORDER: Record<Severity, number>; // high 0 ... info 3
-
-export interface QueryFile {
-  name: string;        // header `name`, equals file name
-  title: string;
-  why: string;
-  severity: string;    // header `severity` ('none' for non-smell queries)
-  params: string;      // header `params`, free text
-  text: string;        // the statement, header lines removed, trailing `;` removed
-}
-export function parseQueryFile(fileName: string, source: string): QueryFile;
-```
-
-`parseQueryFile` throws if a header field is missing or `name` differs from `fileName`. `loadQueryFiles(dir)` in `src/cli/query-files.ts` reads every `.cypher` file in `queries/<dir>/` with `fs` and calls `parseQueryFile`. A smell file holds one statement (a `UNION` of its DOWN and RIGHT versions counts as one statement).
-
-### Smell runner
-
-```ts
-// src/core/smells.ts
-export interface Finding {
-  smell: string; cell: string; severity: Severity;
-  evidence: Record<string, unknown>;
-}
-export interface SmellOptions { only?: string[]; minSeverity?: Severity }
-export async function runSmells(runner: Runner, files: QueryFile[], opts?: SmellOptions): Promise<Finding[]>;
-```
-
-It filters `files` by `only` (unknown names throw `UnknownSmellError` with the known names), runs each statement with `params` taken from a small table in `smells.ts` (`{ 'repeated-constant': { min_uses: 3 } }`, `{}` for the others), checks that the returned columns are exactly `smell, cell, severity, evidence`, drops findings below `minSeverity`, and sorts by `SEVERITY_ORDER`, then `cell`, then `smell` (plain string comparison, as `trace` does).
-
-### Smell queries
-
-All six files return `smell`, `cell`, `severity`, `evidence`. The Cypher below is the shape to start from. Each query is proven on Smells_Golden before it is trusted, and the Cypher in the files is the proven version, not this text.
-
-| File | Severity | `cell` is | `evidence` keys | Params |
-|---|---|---|---|---|
-| `inconsistent-formula` | high | the odd formula | `axis`, `formula`, `neighbour`, `neighbour_formula` | none |
-| `hardcoded-in-formula-run` | high | the typed number | `axis`, `value`, `neighbour_formula` | none |
-| `range-stops-short` | high | the aggregate formula | `variant`, `range`, `first_left_out` | none |
-| `repeated-constant` | medium | first user in id order | `value`, `used_in`, `cells` (first 10) | `$min_uses` |
-| `reads-blank-or-text` | medium | the formula | `target`, `target_kind` | none |
-| `circular-reference` | high | first member in id order | `cells` | none |
+Every file in `queries/smells/` and `queries/preflight/` starts with the header the product rules require:
 
 ```cypher
-// inconsistent-formula: DOWN version; the RIGHT version swaps DOWN for RIGHT and sets axis 'row'
-MATCH (up:Cell {kind: 'formula'})-[:DOWN {gap: 0}]->(c:Cell {kind: 'formula'})-[:DOWN {gap: 0}]->(dn:Cell {kind: 'formula'})
-WHERE up.r1c1 = dn.r1c1 AND c.r1c1 <> up.r1c1
-RETURN 'inconsistent-formula' AS smell, c.id AS cell, 'high' AS severity,
-       {axis: 'col', formula: c.formula, neighbour: up.id, neighbour_formula: up.formula} AS evidence
-UNION
-MATCH (lf:Cell {kind: 'formula'})-[:RIGHT {gap: 0}]->(c:Cell {kind: 'formula'})-[:RIGHT {gap: 0}]->(rt:Cell {kind: 'formula'})
-WHERE lf.r1c1 = rt.r1c1 AND c.r1c1 <> lf.r1c1
-RETURN 'inconsistent-formula' AS smell, c.id AS cell, 'high' AS severity,
-       {axis: 'row', formula: c.formula, neighbour: lf.id, neighbour_formula: lf.formula} AS evidence;
-
-// hardcoded-in-formula-run: DOWN version, RIGHT version the same with axis 'row'
-MATCH (up:Cell {kind: 'formula'})-[:DOWN {gap: 0}]->(c:Cell {kind: 'input', vtype: 'n'})-[:DOWN {gap: 0}]->(dn:Cell {kind: 'formula'})
-WHERE up.r1c1 = dn.r1c1
-RETURN 'hardcoded-in-formula-run' AS smell, c.id AS cell, 'high' AS severity,
-       {axis: 'col', value: c.value, neighbour_formula: up.formula} AS evidence
-UNION ...;
-
-// range-stops-short: stops-short variant, then UNION the starts-late variant
-MATCH (f:Cell {kind: 'formula'})-[:READS]->(r:Range)
-WHERE r.c0 = r.c1 AND r.rows >= 3
-MATCH (r)-[:COVERS]->(last:Cell {row: r.r1})-[:DOWN {gap: 0}]->(nxt:Cell)
-WHERE nxt.vtype = 'n' AND nxt.kind = last.kind AND nxt.id <> f.id
-  AND NOT EXISTS { (f)-[:READS]->(:Range)-[:COVERS]->(nxt) }
-  AND NOT EXISTS { (nxt)-[:READS]->(r) }                                              // AVERAGE under SUM
-  AND NOT EXISTS { (f)-[:RIGHT|DOWN {gap: 0}]-(:Cell {kind: 'formula'})-[:READS]->(:Range)-[:COVERS]->(nxt) } // sibling total
-RETURN 'range-stops-short' AS smell, f.id AS cell, 'high' AS severity,
-       {variant: 'stops-short', range: r.id, first_left_out: nxt.id} AS evidence
-UNION
-MATCH (f:Cell {kind: 'formula'})-[:READS]->(r:Range)
-WHERE r.c0 = r.c1 AND r.rows >= 3
-MATCH (r)-[:COVERS]->(first:Cell {row: r.r0})
-MATCH (prv:Cell)-[:DOWN {gap: 0}]->(first)
-WHERE prv.vtype = 'n' AND prv.kind = first.kind AND prv.id <> f.id
-  AND NOT EXISTS { (f)-[:READS]->(:Range)-[:COVERS]->(prv) }
-  AND NOT EXISTS { (prv)-[:READS]->(r) }
-  AND NOT EXISTS { (f)-[:RIGHT|DOWN {gap: 0}]-(:Cell {kind: 'formula'})-[:READS]->(:Range)-[:COVERS]->(prv) }
-RETURN 'range-stops-short' AS smell, f.id AS cell, 'high' AS severity,
-       {variant: 'starts-late', range: r.id, first_left_out: prv.id} AS evidence;
-
-// repeated-constant
-MATCH (k:Const)<-[:USES_CONST]-(c:Cell)
-WITH k, c ORDER BY c.id
-WITH k, collect(c.id) AS cells
-WHERE size(cells) >= $min_uses
-RETURN 'repeated-constant' AS smell, cells[0] AS cell, 'medium' AS severity,
-       {value: k.value, used_in: size(cells), cells: cells[0..10]} AS evidence;
-
-// reads-blank-or-text: arith is required for both target kinds (guide prose, not the sketch)
-MATCH (f:Cell {kind: 'formula', arith: true})-[:READS {via: 'direct'}]->(x:Cell)
-WHERE x.kind IN ['empty', 'label']
-RETURN 'reads-blank-or-text' AS smell, f.id AS cell, 'medium' AS severity,
-       {target: x.id, target_kind: x.kind} AS evidence;
-
-// circular-reference
-MATCH (c:Cell) WHERE c.scc IS NOT NULL
-WITH c.scc AS cycle, c ORDER BY c.id
-WITH cycle, collect(c.id) AS cells
-RETURN 'circular-reference' AS smell, cells[0] AS cell, 'high' AS severity, {cells: cells} AS evidence;
+// name: range-stops-short
+// title: Aggregate range stops before the end of its data
+// why: Reinhart-Rogoff averaged rows 30-44 of a block that ran to row 49
+// severity: high
+// params: none
 ```
 
-**Why `range-stops-short` has two extra exclusions.** Measured against the guide's sketch, a workbook with a monthly block aggregated by year has `SUM(F5:F16)` followed directly by F17, which is a number of the same kind. The sketch flags every yearly total. The sibling exclusion removes the finding when a formula directly beside the aggregate (gap 0, any of four sides) reads a range covering the left-out cell. The `AVERAGE`-under-`SUM` exclusion removes a stacked pair of aggregates over one formula block. Both have Near_Misses in Smells_Golden. The Reinhart-Rogoff pattern is unaffected: the left-out cells (rows 45 to 49) are read by no neighbour of the `AVERAGE` cells, which read other columns.
+`parseQueryFile` returns the header fields and the statement text (comment lines dropped, one trailing `;` removed). A smell file holds one statement. Branches for DOWN, RIGHT and starts-late are joined with `UNION ALL` inside that one statement, because Req 3.8 asks for one `smell` name per file. `UNION ALL` is supported by Relate 1.6.0 (probed). A header `name` that differs from the file base name is a load error.
 
-**Open points to prove in the golden task, not to assume.** Relate must accept `UNION` of two statements with a map column, an undirected relationship pattern with a type alternation and a property filter (`-[:RIGHT|DOWN {gap: 0}]-`), `ORDER BY` before `collect`, and `NOT EXISTS { pattern }` with a bound variable. Relate ran map returns and `UNION` in a probe on 2026-12-10. If a form is refused, rewrite it and record the change in `docs/spike-notes.md`; if `UNION` is refused, the file holds two statements and `splitStatements` runs both.
+The guide's Cypher is a sketch. The sketches below differ from it where the guide's version is wrong (see each smell). Each is proved on `smells.xlsx` before it is trusted (Req 10.6).
 
-### CLI: `cellar smells`
+## Components and Interfaces
 
-```text
-cellar smells <store> [--only a,b] [--json]
-```
+### Arith flag (Requirement 2)
 
-- Table columns: `severity`, `smell`, `cell`, `evidence`. `evidence` is compact JSON on one line.
-- `--only` accepts a comma list and may repeat. Unknown name: print `unknown smell "x"; known: ...` to stderr, exit 1.
-- `--json`: `JSON.stringify(findings, null, 2)`, nothing else on stdout.
-- No findings: `No smells found.` or `[]`.
-- Missing store: `Error: store not found: <path>`, exit 1, nothing created (a read-only open never creates a store).
-
-## Preflight pipeline
-
-### Inputs and outputs
+`formula/arith.ts`:
 
 ```ts
-// src/core/preflight.ts
-export type Edit =
-  | { cell: string; formula: string; value?: undefined }
-  | { cell: string; value: number | string | boolean; formula?: undefined };
+/** True when the token list has at least one infix + - * / ^ outside string literals. */
+export function hasInfixArithmetic(tokens: Token[]): boolean;
+```
 
+An operator token with text `+`, `-`, `*`, `/` or `^` is infix when the previous non-whitespace token is an `operand-*`, a `)` or `}` paren, or the postfix operator `%`. A `-` or `+` at the start, or after another operator, `(`, `{`, a separator or a function name, is unary and does not count. String literals are `operand-text` tokens, so operators inside them are never seen. `analyse()` in `graph.ts` calls it with the tokens it already has and stores the result on `FormulaAnalysis`. `buildGraphBatch` writes `arith` on formula rows and `null` on every other row, which `sanitizeProps` strips, so non-formula Cells carry no `arith` property. `propMap` already takes the union of row keys, so the loader needs no change.
+
+Re-import and commit process (Req 2.6, 2.7): `stores/` holds `budget.rl` and `edge-cases.rl`. Both are rebuilt from `samples/budget.xlsx` and `samples/edge-cases.xlsx`. The agent verifies each store with two `cellar query` commands, `MATCH (c:Cell {kind: 'formula'}) WHERE c.arith IS NULL RETURN count(c) AS missing` (expect 0) and `MATCH (c:Cell) WHERE c.kind <> 'formula' AND c.arith IS NOT NULL RETURN count(c) AS stray` (expect 0). The agent commits the two stores in one commit, after both pass. Enron stores under `data/stores/` are not committed and are not regenerated.
+
+### Smell runner (`src/core/smells.ts`)
+
+```ts
+export type Severity = 'high' | 'medium' | 'low' | 'info';           // Severity_Order
+export type EvidenceValue = string | number | boolean | Array<string | number | boolean>;
+export interface SmellQuery { name: string; title: string; why: string; severity: Severity; params: string; text: string }
+export interface Finding { smell: string; cell: string; severity: Severity; evidence: Record<string, EvidenceValue> }
+
+export function runSmells(runner: Runner, queries: SmellQuery[], only?: string[]): Promise<Finding[]>;
+export function sortFindings(f: Finding[]): Finding[];
+export function filterFindings(f: Finding[], opts: { minSeverity?: Severity }): Finding[];
+export function unknownSmells(queries: SmellQuery[], names: string[]): string[];
+```
+
+`runSmells` runs each selected query with no parameters. For each row it checks that `Object.keys(row)` equals `['smell', 'cell', 'severity', 'evidence']`, that `smell` equals the query's header `name`, that `severity` is in Severity_Order, and that every `evidence` value is a string, number, boolean or list of those. Any violation throws `SmellQueryError` naming the file. This is a developer-defect error, not a user error (Req 3.3, 3.6, 3.7). The result is returned through `sortFindings`.
+
+`sortFindings` orders by Severity_Order rank, then `cell` by code-unit comparison (`a < b`, the same comparison `traversal.ts` uses), then `smell`. `filterFindings` keeps findings whose rank is less than or equal to the rank of `minSeverity`.
+
+`src/cli/query-files.ts` finds `queries/` as `trace.ts` does, with `new URL('../../queries/…', import.meta.url)`, which resolves from both `src/` and `dist/`. `loadSmellQueries()` reads every `*.cypher` file in `queries/smells/`, sorted by file name.
+
+### `cellar smells <store>` (Requirement 11)
+
+```text
+cellar smells <store> [--only <names...>] [--json]
+```
+
+Steps: check that the path exists (error naming the path, exit 1, no file created); open `new NodeRunner(store, { readOnly: true })`; load queries; if `--only` is given, split on commas and spaces and call `unknownSmells`. An unknown name prints `Unknown smell "x". Known smells: a, b, c` to standard error and exits 1. Then `runSmells`. The command never writes.
+
+Output:
+
+| Mode | Findings | Nothing found |
+|---|---|---|
+| table (default) | Tab-separated lines with header `severity\tsmell\tcell\tevidence`; `evidence` is compact JSON | `No findings.` |
+| `--json` | `JSON.stringify(findings, null, 2)`, objects with keys `smell`, `cell`, `severity`, `evidence`, nothing else on standard output | `[]` |
+
+Exit code is 0 in both cases. Errors go to standard error and exit 1, as the other commands do.
+
+### Smell queries (Requirements 3 to 9)
+
+All six take no parameters (`params: none`) and match by label. None builds Cypher from values. Where a query fixes a literal such as `'formula'`, it is a constant of the smell definition, not a user value.
+
+#### Run_Qualification_Gate
+
+The gate is a condition on a Cell `c` and one orientation, evaluated in addition to the neighbour conditions of Req 4.1 and 4.2.
+
+`qualifies_vertical(c)` holds when `c` has a formula neighbour above (`up`) and below (`dn`) at DOWN `gap` 0 with `up.r1c1 = dn.r1c1`, and the pair is anchored: `up` has its own formula neighbour above with the same R1C1_Form, or `dn` has its own formula neighbour below with the same R1C1_Form. `qualifies_horizontal(c)` is the same with RIGHT.
+
+What the gate excludes:
+
+| Pattern (X, Y are different formulas) | Without the gate | With the gate |
+|---|---|---|
+| `X X Y X X` | Y flagged | Y flagged |
+| `X Y X` (three cells) | Y flagged | no finding |
+| `X Y X Y X` (alternating) | every Y flagged | no finding |
+| `X X Y` (Y last) | no finding | no finding |
+
+The golden workbook contains the alternating column and the five-by-five block with a changed centre to prove these rows.
+
+#### inconsistent-formula
+
+File: `queries/smells/inconsistent-formula.cypher`. Params: none. Columns: `smell`, `cell`, `severity`, `evidence`. Severity `high`. Evidence keys: `formula` (the Cell's formula text), `neighbour` (id of the neighbour above, or to the left), `neighbour_formula`.
+
+```cypher
+// vertical
+MATCH (up:Cell {kind: 'formula'})-[:DOWN {gap: 0}]->(c:Cell {kind: 'formula'})-[:DOWN {gap: 0}]->(dn:Cell {kind: 'formula'})
+WHERE up.r1c1 = dn.r1c1 AND c.r1c1 <> up.r1c1
+  AND ( EXISTS { (uu:Cell {kind: 'formula'})-[:DOWN {gap: 0}]->(up) WHERE uu.r1c1 = up.r1c1 }
+     OR EXISTS { (dn)-[:DOWN {gap: 0}]->(dd:Cell {kind: 'formula'}) WHERE dd.r1c1 = dn.r1c1 } )
+RETURN 'inconsistent-formula' AS smell, c.id AS cell, 'high' AS severity,
+       {formula: c.formula, neighbour: up.id, neighbour_formula: up.formula} AS evidence
+UNION ALL
+// horizontal, only for cells that did not already qualify vertically (Req 4.5)
+MATCH (lf:Cell {kind: 'formula'})-[:RIGHT {gap: 0}]->(c:Cell {kind: 'formula'})-[:RIGHT {gap: 0}]->(rt:Cell {kind: 'formula'})
+WHERE lf.r1c1 = rt.r1c1 AND c.r1c1 <> lf.r1c1
+  AND ( EXISTS { (ll:Cell {kind: 'formula'})-[:RIGHT {gap: 0}]->(lf) WHERE ll.r1c1 = lf.r1c1 }
+     OR EXISTS { (rt)-[:RIGHT {gap: 0}]->(rr:Cell {kind: 'formula'}) WHERE rr.r1c1 = rt.r1c1 } )
+  AND NOT EXISTS {
+    (u2:Cell {kind: 'formula'})-[:DOWN {gap: 0}]->(c)-[:DOWN {gap: 0}]->(d2:Cell {kind: 'formula'})
+    WHERE u2.r1c1 = d2.r1c1 AND c.r1c1 <> u2.r1c1
+      AND ( EXISTS { (uu2:Cell {kind: 'formula'})-[:DOWN {gap: 0}]->(u2) WHERE uu2.r1c1 = u2.r1c1 }
+         OR EXISTS { (d2)-[:DOWN {gap: 0}]->(dd2:Cell {kind: 'formula'}) WHERE dd2.r1c1 = d2.r1c1 } ) }
+RETURN 'inconsistent-formula' AS smell, c.id AS cell, 'high' AS severity,
+       {formula: c.formula, neighbour: lf.id, neighbour_formula: lf.formula} AS evidence
+```
+
+Nested `EXISTS` subqueries with `WHERE` parse in Relate 1.6.0 (probed). If the golden test shows the nested `NOT EXISTS` misbehaves, the fallback is to drop it and have `runSmells` keep the first row for each `(smell, cell)` pair in row order, which `UNION ALL` preserves (vertical first). The query file would then say so in its header. The golden test decides.
+
+#### hardcoded-in-formula-run
+
+File: `queries/smells/hardcoded-in-formula-run.cypher`. Severity `high`. Evidence keys: `value`, `neighbour_formula`. Both orientations; the horizontal branch carries the same `NOT EXISTS` guard on the vertical pattern.
+
+```cypher
+MATCH (up:Cell {kind: 'formula'})-[:DOWN {gap: 0}]->(p:Cell {kind: 'input', vtype: 'n'})-[:DOWN {gap: 0}]->(dn:Cell {kind: 'formula'})
+WHERE up.r1c1 = dn.r1c1
+RETURN 'hardcoded-in-formula-run' AS smell, p.id AS cell, 'high' AS severity,
+       {value: p.value, neighbour_formula: up.formula} AS evidence
+UNION ALL
+MATCH (lf:Cell {kind: 'formula'})-[:RIGHT {gap: 0}]->(p:Cell {kind: 'input', vtype: 'n'})-[:RIGHT {gap: 0}]->(rt:Cell {kind: 'formula'})
+WHERE lf.r1c1 = rt.r1c1
+  AND NOT EXISTS { (u2:Cell {kind: 'formula'})-[:DOWN {gap: 0}]->(p)-[:DOWN {gap: 0}]->(d2:Cell {kind: 'formula'}) WHERE u2.r1c1 = d2.r1c1 }
+RETURN 'hardcoded-in-formula-run' AS smell, p.id AS cell, 'high' AS severity,
+       {value: p.value, neighbour_formula: lf.formula} AS evidence
+```
+
+A neighbour that is an `input` or `label` Cell fails the `kind: 'formula'` pattern, which gives Req 5.5. Different R1C1_Form on the two sides fails `up.r1c1 = dn.r1c1`, which gives Req 5.4. A typed number between two formulas of different shape is a real pattern (`Costs!C` in the lemonade plan sits between `B` and `D`) and the golden workbook contains it.
+
+#### range-stops-short
+
+File: `queries/smells/range-stops-short.cypher`. Severity `high`. Evidence keys: `range` (the Range id), `first_left_out` (the cell directly below the range, or directly above for the starts-late branch), `direction` (`below` or `above`). `direction` is an addition to the two keys Req 6.3 names.
+
+```cypher
+// stops short: the cell directly below the last covered cell
+MATCH (f:Cell {kind: 'formula'})-[:READS]->(r:Range)
+WHERE r.c0 = r.c1 AND r.rows >= 3
+MATCH (r)-[:COVERS]->(last:Cell)-[:DOWN {gap: 0}]->(nxt:Cell)
+WHERE last.row = r.r1 AND nxt.vtype = 'n' AND nxt.kind = last.kind AND nxt.id <> f.id
+  AND NOT EXISTS { (f)-[:READS]->(:Range)-[:COVERS]->(nxt) }
+  AND NOT EXISTS { (:Cell)-[:READS]->(s:Range)-[:COVERS]->(nxt) WHERE s.c0 = r.c0 AND s.c1 = r.c1 AND s.r0 = nxt.row }
+RETURN 'range-stops-short' AS smell, f.id AS cell, 'high' AS severity,
+       {range: r.id, first_left_out: nxt.id, direction: 'below'} AS evidence
+UNION ALL
+// starts late: the cell directly above the first covered cell
+MATCH (f:Cell {kind: 'formula'})-[:READS]->(r:Range)
+WHERE r.c0 = r.c1 AND r.rows >= 3
+MATCH (r)-[:COVERS]->(first:Cell)<-[:DOWN {gap: 0}]-(prv:Cell)
+WHERE first.row = r.r0 AND prv.vtype = 'n' AND prv.kind = first.kind AND prv.id <> f.id
+  AND NOT EXISTS { (f)-[:READS]->(:Range)-[:COVERS]->(prv) }
+  AND NOT EXISTS { (:Cell)-[:READS]->(s:Range)-[:COVERS]->(prv) WHERE s.c0 = r.c0 AND s.c1 = r.c1 AND s.r1 = prv.row }
+RETURN 'range-stops-short' AS smell, f.id AS cell, 'high' AS severity,
+       {range: r.id, first_left_out: prv.id, direction: 'above'} AS evidence
+```
+
+Differences from the guide's sketch:
+
+- The guide wrote `(last:Cell {row: r.r1})` inside the pattern. This design uses `WHERE last.row = r.r1`, which does not depend on a pattern map referring to another variable.
+- The Sibling_Block exemption is new. A Sibling_Block is another formula's range, in the same columns, that starts at `nxt` (below case) or ends at `prv` (above case). `P&L!B2:D2` over twelve-month blocks and the golden's two adjacent sums would otherwise flag each other. The test is `s.r0 = nxt.row` (or `s.r1 = prv.row`) with the same `c0` and `c1` as the range under test. `COVERS` already pins `s` to `nxt`'s sheet.
+- Both branches exclude the formula's own cell (`nxt.id <> f.id`), so a subtotal that sits directly under its range is not a finding.
+- A label, a blank position (DOWN `gap` > 0, so no `gap: 0` edge) or a Cell of a different `kind` (for example a formula under inputs) fails the `WHERE` and gives Req 6.5.
+- The range under test must end on a populated Cell. A range whose last row is blank has no covered Cell at `r.r1` and is not checked. This is a known limit and goes in the query's `why` text.
+
+`kind` equality uses `nxt.kind = last.kind`, so a run of formulas followed by a formula can still be flagged. That is intended: `SUM` over a column of formulas that stops one row short is the same error.
+
+#### repeated-constant
+
+File: `queries/smells/repeated-constant.cypher`. Severity `medium`. Evidence keys: `value`, `used_in`, `cells` (at most 10 ids in text order).
+
+```cypher
+MATCH (k:Const)<-[:USES_CONST]-(c:Cell {kind: 'formula'})
+WITH k, c ORDER BY c.id
+WITH k, collect(c.id) AS cells
+WHERE size(cells) >= 3
+RETURN 'repeated-constant' AS smell, cells[0] AS cell, 'medium' AS severity,
+       {value: k.value, used_in: size(cells), cells: cells[0..10]} AS evidence
+```
+
+`USES_CONST` is one edge per Cell and constant, so `size(cells)` counts formula Cells, not occurrences. Ordering before `collect` keeps the list in text order; Relate preserves the order (probed).
+
+#### reads-blank-or-text
+
+File: `queries/smells/reads-blank-or-text.cypher`. Severity `medium`. Evidence keys: `target`, `target_kind`.
+
+```cypher
+MATCH (f:Cell {kind: 'formula'})-[:READS {via: 'direct'}]->(x:Cell)
+WHERE x.kind = 'empty' OR (x.kind = 'label' AND f.arith = true)
+RETURN 'reads-blank-or-text' AS smell, f.id AS cell, 'medium' AS severity,
+       {target: x.id, target_kind: x.kind} AS evidence
+```
+
+A blank Cell inside a range is not a Cell that the formula reads directly: the formula has `READS` to the Range, so the pattern does not match (Req 8.5). `f.arith = true` is false for plain references (`=A2`), for unary minus (`=-A2`) and for stores imported before the Arith_Flag existed (the property is missing), which is why the stores are re-imported. A formula that reads two bad targets produces two findings, one per target.
+
+#### circular-reference
+
+File: `queries/smells/circular-reference.cypher`. Severity `high`. Evidence key: `cells` (all ids sharing the `scc` value, in text order).
+
+```cypher
+MATCH (c:Cell) WHERE c.scc IS NOT NULL
+WITH c ORDER BY c.id
+WITH c.scc AS cycle, collect(c.id) AS cells
+RETURN 'circular-reference' AS smell, cells[0] AS cell, 'high' AS severity, {cells: cells} AS evidence
+```
+
+`scc` is set at import for any component with more than one Cell and for a Cell that reads itself, so a self-read is also a finding.
+
+### Smells golden workbook (Requirements 10, 3)
+
+`scripts/make-golden.ts` gains a tenth builder that writes `samples/golden/smells.xlsx` through the existing `build()` helper. Every formula gets a cached value `v`. Six sheets keep each smell isolated, so one sheet's near-miss cannot trigger another smell. The expected file is written by hand before any query (Req 10.8).
+
+Cell contents (columns not listed are empty; "n" is a typed number):
+
+| Sheet | Cells | Role |
+|---|---|---|
+| `Incons` | `A1:A7` n 1..7; `B1:B7` `=A1`, `=A2`, `=A3`, `=A5`, `=A5`, `=A6`, `=A7` | Planted, vertical: `B4` |
+| | `D1:J1` n 1..7; `D2:J2` `=D1` … with `G2` `=H1` | Planted, horizontal: `G2` |
+| | `M1:M5` `=$A$1`, `=$A$2`, `=$A$1`, `=$A$2`, `=$A$1` | Near-miss: alternating, no finding |
+| | `B10:F14` all `=$A$1`, except `D12` `=$A$2` | Planted in both orientations: one finding `D12` |
+| `Plugs` | `A1:A7` n 1..7; `B1:B7` `=A1` … `=A7` except `B4` n 99 | Planted, vertical: `B4` |
+| | `D1:J1` n 1..7; `D2:J2` `=D1` … except `G2` n 77 | Planted, horizontal: `G2` |
+| | `A20` `=$A$1`, `B20` n 5, `C20` `=$A$2` | Near-miss: number between different shapes, horizontal |
+| | `M1` `=$A$1`, `M2` n 5, `M3` `=$A$2` | Near-miss: number between different shapes, vertical |
+| | `Q1` label `Total`, `Q2` n 3, `Q3` `=$A$1` | Near-miss: label neighbour |
+| `Short` | `A1:A10` n; `C1` `=SUM(A1:A7)` | Planted, stops short: `C1`, left out `Short!A8` |
+| | `E1:E10` n; `G1` `=SUM(E4:E10)` | Planted, starts late: `G1`, left out `Short!E3` |
+| | `I1:I10` n; `K1` `=SUM(I1:I5)`, `K2` `=SUM(I6:I10)` | Near-miss: Sibling_Block, both directions |
+| | `M1:M5` n, `M6` label `Total`; `O1` `=SUM(M1:M5)` | Near-miss: label below |
+| | `Q1:Q4` n, `Q5` `=Q1`; `S1` `=SUM(Q1:Q4)` | Near-miss: different `kind` below |
+| | `U1:U4` n, `U6` n; `W1` `=SUM(U1:U4)` | Near-miss: blank position below |
+| `Const` | `A1:A3` n 10, 20, 30; `B1:B3` `=A1*0.35`, `=A2*0.35`, `=A3*0.35` | Planted: `B1`, 3 uses |
+| | `D1` `=A1*0.5`, `D2` `=A2*0.5` | Near-miss: two uses |
+| `Blank` | `A1` n 5, `A2` label `Rate`; `C1` `=A1*B1` | Planted: `C1` reads blank `B1` |
+| | `C2` `=A1*A2` | Planted: arithmetic on a label |
+| | `C3` `=A2`, `C4` `=-A2`, `C5` `=A1*A1` | Near-misses: plain reference, unary minus, numbers only |
+| | `E1` n 1, `E3` n 3 (`E2` blank), `F1` `=SUM(E1:E3)` | Near-miss: blank inside a range |
+| `Cycle` | `A1` n 5; `B1` `=C1+A1`, `C1` `=B1+A1` | Planted: two-cell cycle |
+| | `A5` `=A5+A1` | Planted: self-read |
+| | `A3` n 1, `B3` `=A3`, `C3` `=B3` | Near-miss: acyclic chain |
+
+Columns in `Short` are separated by one empty column, so no RIGHT edge has `gap` 0 across them. The run-boundary near-misses (first or last of a Run, two neighbours that differ) come from the other cells of the same runs.
+
+`smells.expected.json` shape, written by hand:
+
+```json
+{
+  "workbook": "smells.xlsx",
+  "findings": [
+    { "smell": "inconsistent-formula", "cell": "Incons!B4", "severity": "high",
+      "evidenceKeys": ["formula", "neighbour", "neighbour_formula"],
+      "evidence": { "formula": "A5", "neighbour": "Incons!B3", "neighbour_formula": "A3" } },
+    { "smell": "range-stops-short", "cell": "Short!C1", "severity": "high",
+      "evidenceKeys": ["direction", "first_left_out", "range"],
+      "evidence": { "range": "Short!A1:A7", "first_left_out": "Short!A8", "direction": "below" } }
+  ],
+  "nearMisses": [
+    { "smell": "range-stops-short", "cell": "Short!K1", "why": "Sibling_Block starts at I6" }
+  ]
+}
+```
+
+`evidenceKeys` is the full sorted key list. `evidence` lists the values to compare exactly; it may leave out values that are not worth pinning. `nearMisses` is documentation that the test also checks: no finding may appear for the listed `(smell, cell)` pairs. The twelve expected findings are: `Incons!B4`, `Incons!G2`, `Incons!D12`, `Plugs!B4`, `Plugs!G2`, `Short!C1`, `Short!G1`, `Const!B1`, `Blank!C1`, `Blank!C2`, `Cycle!B1`, `Cycle!A5`.
+
+`test/golden/smells.test.ts` builds the workbook into `Database.open(':memory:')` through `parseWorkbook`, `deriveAll`, `buildGraphBatch` and `loadBatch`, as `store.test.ts` does. It then:
+
+1. runs each query's raw text through the `Runner` and requires `Object.keys(row)` to equal `['smell', 'cell', 'severity', 'evidence']` for every row of every query (Req 10.7);
+2. runs `runSmells` over `loadSmellQueries()` and requires the sorted `(smell, cell, severity)` triples to equal the expected triples, with no missing and no extra Findings, and the `evidence` keys and listed values to match (Req 10.6).
+
+### Shared traversal and explain helpers
+
+`traversal.ts` keeps its two exports. `explain.ts` adds the two results the MCP tools need so that the server file only wires them:
+
+```ts
+export interface ExplainResult {
+  cell: string; formula: string | null; value: QueryScalar;
+  derivation: string; precedents: PrecedentRow[]; truncated: boolean;
+}
+export function explainCell(runner: Runner, cell: string, maxSteps: number): Promise<ExplainResult>;   // cap 100
+export interface BlastResult { cells: string[]; dependents: number; outputs: string[]; top: DependentRow[]; truncated: boolean }
+export function blastRadius(runner: Runner, cells: string[]): Promise<BlastResult>;                   // cap 50
+```
+
+Both throw `CellNotFoundError(id)` when a cell id is absent (checked with `MATCH (c:Cell {id: $id}) RETURN c.id AS id`, the same check `trace` does). `explainCell` calls `traceBfs`, keeps rows with `steps <= maxSteps`, and trims to 100 using `takeCapped`. The derivation is one line: `<cell> = <formula> (cached <value>); reads <up to 5 direct precedents as "id [row label; column label]">, and N more`. A cell with no formula says `<cell> is a typed value <value>`. `blastRadius` calls `impactBfs` over all cells, reports the number of dependents, the ids with `is_output`, and the first 50 rows (already sorted by steps, then id).
+
+`takeCapped(items, cap)` returns `{ items: items.slice(0, cap), truncated: items.length > cap }`. A list of exactly `cap` entries is not truncated. Callers that page their source stop at `cap + 1` rows, which is the fetch-one-more rule of Req 15.10 and 20.15.
+
+### Preflight (Requirements 14 to 17)
+
+#### Inputs
+
+```ts
+export type Edit =
+  | { cell: string; formula: string }                      // with or without a leading '='
+  | { cell: string; value: string | number | boolean };
+export function preflightEdits(runner: Runner, queries: PreflightQueries, edits: Edit[]): Promise<PreflightReport>;
+```
+
+`PreflightQueries` holds the statement text of the seven files in `queries/preflight/`, loaded by `loadPreflightQueries()`. `preflightEdits` assumes the shape is valid. Shape checks live in two thin adapters, so the core function has no error path for them:
+
+| Entry point | Shape checks (error, exit 1 or tool error) |
+|---|---|
+| CLI `--cell` with exactly one of `--formula` or `--value` | `--cell` alone, both, or neither is an error. `--value` must parse with `Number()` and not be `NaN`. |
+| CLI `--edits <path>` | JSON `{"edits": [...]}`; each edit has `cell` and exactly one of `formula` and `value`. Combining `--edits` with `--cell`, `--formula` or `--value` is an error. |
+| MCP `preflight_edit` | The zod schema (below), plus the same exactly-one check. |
+| Both | An empty `edits` list is an error. Two edits for the same `cell` are an error (the second would overwrite the first, so the result would depend on order). |
+
+A missing Store path prints an error naming the path and creates no file. The Store opens read-only. Exit code is 0 for every Verdict.
+
+The CLI prints the report with `JSON.stringify(report, null, 2)`.
+
+#### Store reads
+
+Seven queries, all read-only, all parameterised, all matching by label and id where an id is known. `sheets` and `names` are label scans because no id exists to match.
+
+| File | Params | Returns |
+|---|---|---|
+| `sheets.cypher` | none | `name`, `used_range` (A1 text or null), ordered by `name` |
+| `names.cypher` | none | `name`, `scope`, `refers_to`, ordered by `id` |
+| `cells.cypher` | `$ids` | per id that exists: `cell`, `sheet`, `row`, `col`, `kind`, `vtype`, `value`, `formula`, `r1c1`, `arith`, `scc` |
+| `neighbours.cypher` | `$frontier`, `$dirs` (list of `up`, `down`, `left`, `right`) | `dir`, `from`, `cell`, `kind`, `r1c1`, `formula` for each gap-0 neighbour |
+| `plugs.cypher` | `$ids` | `plug`, `value`, `beside`, `neighbour_formula` |
+| `readers.cypher` | `$frontier` | `from`, `reader`: cells that read `from` directly, or through a Range that covers it |
+| `covered.cypher` | `$ids` | `cell` for each id that exists and has `kind <> 'empty'` |
+
+```cypher
+// neighbours.cypher (one branch shown; down, left and right are the same shape)
+UNWIND $frontier AS id
+MATCH (a:Cell {id: id})-[:DOWN {gap: 0}]->(b:Cell)
+WHERE 'down' IN $dirs
+RETURN 'down' AS dir, a.id AS from, b.id AS cell, b.kind AS kind, b.r1c1 AS r1c1, b.formula AS formula
+UNION ALL
+UNWIND $frontier AS id
+MATCH (b:Cell)-[:DOWN {gap: 0}]->(a:Cell {id: id})
+WHERE 'up' IN $dirs
+RETURN 'up' AS dir, a.id AS from, b.id AS cell, b.kind AS kind, b.r1c1 AS r1c1, b.formula AS formula
+// … left (RIGHT reversed) and right (RIGHT forward)
+
+// plugs.cypher: plugs directly beside an impacted formula, with a same-shape formula on the other side
+UNWIND $ids AS id
+MATCH (d:Cell {id: id})-[:DOWN {gap: 0}]->(p:Cell {kind: 'input', vtype: 'n'})-[:DOWN {gap: 0}]->(q:Cell {kind: 'formula'})
+WHERE q.r1c1 = d.r1c1
+RETURN DISTINCT p.id AS plug, p.value AS value, d.id AS beside, q.formula AS neighbour_formula
+UNION ALL
+// … q above, d below; then the RIGHT pair in both orders (four branches in all)
+```
+
+The `query` text sent to the Store never contains an id or a value; ids go in `$ids` and `$frontier`. Lists longer than 2,000 ids are sent in chunks of 2,000, as the loader does.
+
+`impactBfs`, from the moved Traversal_Module, is the only way dependents are found for `changes` and for the plug impact set (Req 14.11). `readers.cypher` is used only by the cycle check, for the reason given under stage 7. It does not replace `impactBfs`.
+
+#### Pipeline
+
+```mermaid
+flowchart TD
+    A[Edits from CLI or MCP] --> B[Stage 0: load context<br/>sheets, names, edited-cell state]
+    B --> C[Stage 1 and 2: validate each edit<br/>unknown-cell, invalid-formula,<br/>unresolved-reference, broken-reference]
+    C -->|valid edits V| D[Stage 3: changes<br/>impactBfs over V]
+    C -->|invalid edits| Z
+    D --> E[Stage 4: formula-to-value]
+    E --> F[Stage 5: plug-will-not-update]
+    F --> G[Stage 6: breaks-run, fixes-run]
+    G --> H[Stage 7: creates-cycle]
+    H --> I[Stage 8: range-changes]
+    I --> J[Stage 9: reads-blank-or-text]
+    J --> Z[Stage 10: sort, cap, truncated, verdict]
+    Z --> R[PreflightReport]
+```
+
+The stage numbers differ from the guide's check numbers by one for the context load: guide check 1 is stages 1 and 2, check 2 is stage 3, check 3 is stage 4, checks 4 to 8 are stages 5 to 9.
+
+**Stage 0, context.** Read `sheets` (parse `used_range` into `Bounds` with `parseUsedRange`; `null` for an empty sheet), `names` (map to `DefinedName`) and `cells` for every edited id. Build one `createResolver({ sheets, names })`. This is the Resolver the importer uses, fed from the Store (Req 14.10). Every list the stages build is sorted before it is reported, so the order of the edits does not change the report.
+
+**Stage 1, unknown-cell (Req 16.1, 16.2).** An edit is `unknown-cell` when its id does not match `Sheet!A1` form, its sheet is not in `sheets` (case-insensitive, as the resolver is), or the address is outside that sheet's used range and no Cell node exists for it. A blank address inside the used range is accepted.
+
+**Stage 2, formula validation (Req 16.3 to 16.5, 16.7).** Only formula edits. Strip one leading `=`. Tokenize (the tokenizer never throws). Then:
+
+| Condition | Warning |
+|---|---|
+| Parentheses unbalanced (a running depth goes below 0 or ends above 0), or the formula is empty after stripping | `invalid-formula` |
+| An `operand-error` token that starts with `#REF!`, or an `operand-ref` token containing `#REF!` | `broken-reference` |
+| An `operand-ref` token with a sheet prefix whose sheet is not in `sheets` | `unresolved-reference`, message names the sheet |
+| An `operand-ref` token with no sheet prefix that is not an address, matches the name grammar and is not a defined name (workbook scope or the edit's sheet scope) | `unresolved-reference`, message names the name |
+| Any other `operand-ref` for which `resolveOperand` returns no ref and a `broken-ref` reason | `invalid-formula`, message names the token |
+
+The resolver reports an undefined name, a missing sheet and a literal `#REF!` all as `broken-ref`, so these rules look at the tokens to tell them apart. Every matching condition for an edit adds a Warning, so the user can fix them in one pass. 3D, external, table, spill and dynamic constructs are not validity errors; they only make a formula untraceable, as in the importer, and produce no Warning.
+
+A valid edit is one with no Warning from stages 1 and 2. Stages 3 to 9 run for valid edits only (Req 16.6). Warnings of the other edits are kept.
+
+**Stage 3, changes (Req 16.8, 16.10).** `impactBfs(runner, validEditIds)` returns every dependent. `changes.cells` is the number of rows. `changes.outputs` is the ids where `is_output` is true. `changes.max_steps` is the largest `steps`, or 0 when there are none. When every edit is valid, this covers all edits (Req 16.8). When some are invalid, it covers the valid ones, and the Verdict is `block` in any case.
+
+Why the Store's dependents are exact even when edits change formulas: a cell's value can change only if it is an edited cell or a descendant of one. Every edge that leaves a non-edited cell is unchanged by the edits. A path from an edited cell can pass through another edited cell, but that cell is itself a start of the search. So the union of the edited cells and their dependents in the Store equals the changed set in the edited graph.
+
+**Stage 4, formula-to-value (Req 16.9).** A value edit whose Cell has `kind` `formula` adds `formula-to-value` on that Cell.
+
+**Stage 5, plug-will-not-update (Req 17.1).** The impact set is the valid edited ids plus the stage 3 dependents. Send it to `plugs.cypher` in chunks. Drop any plug that is itself an edited Cell. For each remaining row add a Warning on the plug with `message` "`<plug>` is a typed `<value>` beside `<beside>` and a copy of `=<neighbour_formula>`; it keeps `<value>` after this edit". The query uses the Store's R1C1_Form of the impacted Cell. A value edit on a non-formula Cell has no R1C1_Form, so it matches nothing.
+
+**Stage 6, breaks-run and fixes-run (Req 17.2, 17.3).** For each valid formula edit on a Cell whose Store `kind` is `formula`, compute `newR1C1 = toR1C1(formula, row, col)` (row and column come from the Store row, or from `parseCellId`). Read the Cell's four gap-0 neighbours with `neighbours.cypher`. The effective R1C1_Form of a neighbour is the new one if that neighbour is also edited by a valid formula edit, `null` if it is edited by a value edit, and the Store value otherwise (Req 17.7). For each axis where both neighbours are formulas with equal effective R1C1_Form `N`:
+
+- `breaks-run` when `oldR1C1 = N` and `newR1C1 <> N`;
+- `fixes-run` when `oldR1C1 <> N` and `newR1C1 = N`.
+
+The Run is found by walking from the Cell along the axis with `neighbours.cypher` (one query per step, both directions), following neighbours that are formulas with effective R1C1_Form `N`. For `fixes-run` the Cell itself is added to the Run. `run` is the bounding range `Sheet!A1:A9` of the Run. A `breaks-run` Warning has `severity: high`, `cell` the edited Cell and `run`; it adds the suggestion `{ code: 'apply-to-run', cells: [...] }` with every Cell of the Run in id order, including the edited Cell. A `fixes-run` Warning has severity `info` and no suggestion. The walk is complete before the list is capped, so `run` always has the true extent.
+
+**Stage 7, creates-cycle (Req 17.4, 17.7).** Let the edited graph G' be the Store graph with each edited Cell's outgoing reads replaced by the reads of its new formula (none for a value edit). A cycle through an edited Cell `e` exists exactly when `e` is among its own dependents in G'.
+
+For each valid formula edit `e`, compute `newReads(e)`: the cells read directly, the populated cells covered by each range (`covered.cypher` over ids enumerated within the range bounds clipped to the sheet's used range), the targets of defined names, and `e` itself when `e`'s address lies inside a range. Then run a breadth-first search in the dependents direction from `e`. The readers of a cell `n` in G' are:
+
+```text
+readers_G'(n) = { r : (n, r) in readers.cypher } − editedCells        // drop the old reads of edited cells
+              ∪ { e' in editedFormulaCells : n ∈ newReads(e') }
+```
+
+If the search reaches `e`, add `creates-cycle` on `e` with a message "after this edit `<e>` depends on itself". Because every edited Cell's new reads are in the overlay, two edits that close a loop together (`A1 := =B1` and `B1 := =A1`) both get the Warning. `readers.cypher` is needed because the Traversal_Module walks the Store graph and has no overlay; it is used here only to answer the cycle question, never for `changes` or the plug impact set.
+
+**Stage 8, range-changes (Req 17.5).** Resolve the old formula (from the Store) and the new formula with the resolver. Take the range references of each. `oldOnly` are old ranges whose bounds are not among the new ranges, and `newOnly` the reverse. When both are non-empty, a bound changed. `stops_counted` is the populated cells covered by `oldOnly` and by no new range. `starts_counted` is the populated cells covered by `newOnly` and by no old range. Populated cells come from `covered.cypher` over ids enumerated within the bounds, with enumeration stopping once more than 50 are found for a list. The Warning has severity `medium`, the edited Cell as `cell`, and both lists in `stops_counted` and `starts_counted`. A range that appears or disappears entirely, with no counterpart, is not a bound change and produces no Warning.
+
+**Stage 9, reads-blank-or-text (Req 17.6).** Take the direct cell references of the new formula (`CellRef` results that are not part of a range and not a name). Read their state with `cells.cypher`. A target is blank when it has no Cell node or its `kind` is `empty`, and the address lies in the sheet's used range or has a Cell node. A target is text when its effective `kind` is `label` (a Store `label`, or a value edit of a string). `hasInfixArithmetic(tokenize(newFormula))` decides whether text targets count. One Warning per offending target, on the edited Cell, severity `medium`.
+
+**Stage 10, report.** See the report model below.
+
+#### Report model and rules
+
+```ts
 export interface Warning {
-  code: WarningCode; severity: Severity; cell: string; message: string;
-  // code-specific, all optional:
-  run?: string; plug?: string; value?: unknown; beside?: string;
-  cells?: string[]; range?: string; target?: string; reason?: string;
+  code: WarningCode; severity: 'high' | 'medium' | 'info'; cell: string; message: string;
+  run?: string;                      // breaks-run, fixes-run
+  cells?: string[];                  // plug-will-not-update does not use it; creates-cycle may list the loop
+  stops_counted?: string[]; starts_counted?: string[];   // range-changes
 }
 export interface Suggestion { code: 'apply-to-run'; cells: string[] }
 export interface PreflightReport {
   verdict: 'ok' | 'review' | 'block';
   changes: { cells: number; outputs: string[]; max_steps: number };
-  warnings: Warning[];
-  suggestions: Suggestion[];
-  truncated?: boolean;
+  warnings: Warning[]; suggestions: Suggestion[]; truncated: boolean;
 }
-export async function preflight(runner: Runner, files: QueryFile[], edits: Edit[]): Promise<PreflightReport>;
 ```
 
-`edit.formula` may start with `=`; the pipeline strips one leading `=` before tokenizing. Cell ids are `Sheet!A1`, split at the last `!`.
+| Code | Severity | Blocks |
+|---|---|---|
+| `unknown-cell` | high | yes |
+| `invalid-formula` | high | yes |
+| `unresolved-reference` | high | yes |
+| `broken-reference` | high | yes |
+| `creates-cycle` | high | yes |
+| `formula-to-value` | high | no |
+| `plug-will-not-update` | high | no |
+| `breaks-run` | high | no |
+| `range-changes` | medium | no |
+| `reads-blank-or-text` | medium | no |
+| `fixes-run` | info | no |
 
-### Warning codes
+Verdict rule (a pure function of the warning list): any code from the blocking set gives `block`; otherwise any warning with severity `high` gives `review`; otherwise `ok`. A report with only `fixes-run`, `range-changes` or `reads-blank-or-text` warnings is `ok`.
 
-| Code | Check | Severity | Blocks | Fields |
-|---|---|---|---|---|
-| `unknown-sheet` | 1 | high | yes | `cell`, `target` (the sheet) |
-| `unknown-name` | 1 | high | yes | `cell`, `target` (the name) |
-| `broken-reference` | 1 | high | yes | `cell` |
-| `unknown-cell` | 1 | high | no | `cell` |
-| `untraceable-reference` | 1 | medium | no | `cell`, `reason` |
-| `formula-to-value` | 3 | high | no | `cell` |
-| `plug-will-not-update` | 4 | high | no | `cell` (the plug), `value`, `beside` |
-| `breaks-run` | 5 | high | no | `cell`, `run`, `cells` |
-| `fixes-run` | 5 | info | no | `cell`, `run`, `cells` |
-| `creates-cycle` | 6 | high | yes | `cell`, `cells` (the loop) |
-| `range-shrinks` | 7 | high | no | `cell`, `range`, `cells` (stop being counted) |
-| `range-grows` | 7 | medium | no | `cell`, `range`, `cells` (start being counted) |
-| `reads-blank-or-text` | 8 | medium | no | `cell`, `target` |
+Caps and truncation: `changes.outputs`, `Warning.cells`, `stops_counted`, `starts_counted` and `Suggestion.cells` hold at most 50 entries. The stages produce, or fetch, one more than the cap, and `takeCapped` trims and reports. `truncated` is the OR of every list's flag, so it is `false` when every list has at most 50 entries, including exactly 50. The `warnings` array itself is not capped by the requirements; see the open points.
 
-`unknown-cell`, `untraceable-reference`, `fixes-run`, `range-shrinks` and `range-grows` are not in the guide's text; the severities are this spec's choice (open points 3 and 4 in the requirements).
+Determinism (Req 15.11): the report contains no timestamps or random values. Warnings are sorted by code rank (`unknown-cell`, `invalid-formula`, `unresolved-reference`, `broken-reference`, `formula-to-value`, `creates-cycle`, `breaks-run`, `plug-will-not-update`, `range-changes`, `reads-blank-or-text`, `fixes-run`), then `cell`, then `message`. Lists of cells are in id order. Every Store query that feeds a list has an `ORDER BY` or is sorted in TypeScript.
 
-### Steps
+Never-write guarantee (Req 14.8): the Runner is opened with `readOnly: true`, so Relate refuses a write. Every preflight query is a `MATCH`/`RETURN` statement. The preflight tests assert the Store's node and relationship counts and a digest of every Cell's properties are the same before and after a run.
 
-**0. Normalise.** Reject an Edit with both or neither of `formula` and `value`, more than 50 Edits, or an unparsable cell id (throws `PreflightInputError`; the CLI and MCP turn it into a message).
+### MCP server (Requirements 19 to 21)
 
-**World.** Two parameter-free reads build the Resolver's workbook description: `queries/preflight/world-sheets.cypher` returns `name`, `used_range` per Sheet (text `A1:D40`, parsed with the existing address helpers into `Bounds`), and `world-names.cypher` returns `name`, `scope`, `refers_to` per Name. They give `ResolverWorkbook = { sheets, names }`, and `createResolver` is used unchanged. A sheet whose `used_range` is null gets `usedRange: null`.
+`src/mcp/server.ts` exports `startMcpServer(store: string): Promise<void>`. `cellar mcp <store>` checks that the path exists (error to standard error, exit 1, no file created), then calls it. The server:
 
-**1. Validate.** Per Edit:
-1. Sheet not in the world: `unknown-sheet`, stop this Edit.
-2. `cells-info.cypher` (`UNWIND $ids AS id MATCH (c:Cell {id: id}) RETURN c.id AS cell, c.kind AS kind, c.vtype AS vtype, c.value AS value, c.formula AS formula, c.r1c1 AS r1c1, c.arith AS arith`) for all Edit cells in one call. Cell missing and outside the sheet's used range: `unknown-cell`, stop this Edit. Missing but inside the used range: a blank cell, allowed.
-3. For a formula Edit, tokenize and resolve with `resolver.resolveFormula(formula, sheet)`. The Resolver reports an undefined name, an unknown sheet and `#REF!` all as `broken-ref` and does not say which. The pipeline classifies each by looking at the tokens: an `operand-error` token starting `#REF!` gives `broken-reference`; an `operand-ref` token with a sheet qualifier that is not in the world gives `unknown-sheet`; any other `operand-ref` for which `resolveOperand` returns `broken-ref` gives `unknown-name` (the text is a name token, since it matched no address). Each such Edit stops here. Other Resolver reasons (`dynamic`, `3d-ref`, `external`, `table-ref`, `spill`, `name-expr`) give one `untraceable-reference` per reason and the Edit continues.
+1. opens `new NodeRunner(store, { readOnly: true })` once, loads smell and preflight queries once;
+2. creates `new McpServer({ name: 'cellar', version })` from `@modelcontextprotocol/sdk/server/mcp.js` and registers the four tools with `registerTool`;
+3. connects a `StdioServerTransport` and stays alive until the transport closes.
 
-Edits that stop here are called *invalid*. They contribute no new reads and are left out of checks 4 to 8, but their cells still go into the blast radius.
+Stdout hygiene (Req 19.3): the server code and the code it calls never use `console.log`. `startMcpServer` also replaces `console.log` and `console.info` with `console.error` before registering tools, as a guard against a library that prints. Diagnostics go to standard error. The `mcp` command does not call `process.exit(0)` after it starts, unlike the other commands, which exit explicitly because the Relate client has no close method. It exits when the transport closes.
 
-**2. Blast radius.** `impactBfs(runner, editCells)` (multi-source). `D` is its set of dependents, `changed = D ∪ editCells`. `changes.cells = |changed|`, `changes.max_steps` is the largest step in `D` (0 when `D` is empty), and `changes.outputs` is the cells of `changed` with `is_output` true, sorted, first 50 (`impactBfs` already returns the flag for dependents; one `cells-readers` lookup, `UNWIND $ids ... RETURN id, NOT EXISTS {...} AS is_output`, covers Edit cells that are not dependents). Per-Edit dependent sets `D_e` for check 6 come from `impactBfs(runner, [e])`, run only for formula Edits.
+Read-only open while `relate serve --mcp stdio --read-only` runs (Req 19.6): both processes open the Store read-only, and read-only opens take no writer lease (build guide, Agent layer; `docs/relate/agent-safety.md`). No code in this spec depends on exclusive access. The task list includes a command check: start `relate serve --mcp stdio --database ./stores/lemonade.rl --read-only` with stdin held open, then run `cellar smells` and call each Cellar tool.
 
-**3. Formula to value.** A `value` Edit whose cell has `kind = 'formula'` gives `formula-to-value`.
+Error handling: each handler runs inside a wrapper that turns any thrown error into `{ isError: true, content: [{ type: 'text', text: message }] }` and logs the stack to standard error. The server keeps running. `CellNotFoundError`, unknown smell names and invalid `edits` give messages that name the problem (Req 19.7, 20.10).
 
-**4. Plugs.** `queries/preflight/plugs.cypher` takes `$changed` and `$edited` (both id lists, chunked 2,000 per call) and returns `plug`, `value`, `beside`, `axis`:
+All results are `{ content: [{ type: 'text', text: JSON.stringify(result) }] }` (Req 20.8).
 
-```cypher
-UNWIND $changed AS id
-MATCH (d:Cell {id: id})-[:DOWN {gap: 0}]->(p:Cell {kind: 'input', vtype: 'n'})-[:DOWN {gap: 0}]->(q:Cell {kind: 'formula'})
-WHERE q.r1c1 = d.r1c1 AND NOT p.id IN $edited
-RETURN DISTINCT p.id AS plug, p.value AS value, d.id AS beside, 'col' AS axis
-UNION ... // mirror: (q)-[:DOWN]->(p)-[:DOWN]->(d), then the two RIGHT versions with axis 'row'
-```
-
-`d` ranges over `changed` formula cells. A plug found from several `d` is reported once, with the alphabetically first `beside`. One `plug-will-not-update` per plug.
-
-**5. Runs.** For each valid formula Edit on a cell that exists, with new form `n = toR1C1(formula, row, col)` and old form `o = stored r1c1`:
-1. For each axis, `run-neighbours.cypher` (`UNWIND $frontier AS id MATCH (a:Cell {id: id})-[:DOWN|RIGHT {gap: 0}]-(b:Cell {kind: 'formula'}) RETURN a.id AS from, b.id AS cell, b.r1c1 AS r1c1, type(...) AS axis`) is called iteratively, one hop per call, to walk each side of the edited cell while `r1c1` equals the reference form. This is an iterative loop, not recursion. The walk gives the Run on that axis and its two end neighbours.
-2. **Breaks:** `o` equals the Run form, the Run has 3 or more cells including the Edit cell, and `n ≠ o`. If every other Run member is also a formula Edit whose new form equals `n`, no warning (the whole run is being changed together). Otherwise `breaks-run` with `run` = `Sheet!first:last`, and `apply-to-run` listing the Run members that are not Edit cells.
-3. **Fixes:** `o` differs from both neighbours on the axis, the two neighbours agree, and `n` equals their form. `fixes-run` with the same `run`.
-4. The check runs on both axes; an axis where the cell is in no run gives nothing.
-
-**6. Cycle.** For each valid formula Edit `e`, the new precedents `P_e` are the resolved cell refs plus the cells inside resolved ranges (as candidate ids built in TypeScript from `r0..r1`, `c0..c1`, filtered by `cells-info.cypher` so only existing cells remain; a name read contributes its target). Define a small graph `H` whose nodes are the formula Edit cells: there is an edge `e1 ⇒ e2` when some `p ∈ P_e2` satisfies `p = e1` or `p ∈ D_e1`. That says: after the batch, `e2` reads `e1` or something that depends on `e1`. A cycle in `H`, including a self-edge, gives one `creates-cycle` per cycle with the loop's cells (detected with an iterative strongly-connected-components pass; the Core's Tarjan helper is reused if it is reachable from `src/core`, otherwise a small iterative DFS). The check uses the stored graph for `D_e1` and the new formulas for the Edit cells' own reads, so a loop through two Edits in one batch is found. It does not remove the old reads of an Edit cell from `D`; that can only add a false cycle in the rare case that the new formula drops the read that created the dependency.
-
-**7. Range bounds.** For each valid formula Edit on a cell with a stored formula, `stored-ranges.cypher` (`MATCH (c:Cell {id: $id})-[:READS]->(r:Range) RETURN r.id AS id, r.sheet AS sheet, r.r0 AS r0, r.c0 AS c0, r.r1 AS r1, r.c1 AS c1`) gives the old ranges. Each old range `S` is paired with the new range `N` on the same sheet that overlaps it and shares its columns (a column range) or its rows (a row range); with no such `N`, `S` is skipped. The cells in `S \ N` and `N \ S` are expanded to candidate ids, looked up with `cells-info.cypher`, and kept if `kind` is `input` or `formula`. `S \ N` non-empty gives `range-shrinks`; `N \ S` non-empty gives `range-grows`. Each list holds at most 50 ids; the Warning's message says how many more, and the report sets `truncated`. A range larger than 100,000 addresses is not expanded; the warning then carries `range` only.
-
-**8. Blank or text reads.** For each valid formula Edit whose tokens satisfy `usesArithmetic`: each direct cell ref (not inside a range, not through a name) that is `empty` or `label` in `cells-info`, or missing from the Store, and not an Edit cell with a value or formula in this call, gives `reads-blank-or-text` with `target`.
-
-**Verdict.** If any Warning code is in `{creates-cycle, broken-reference, unknown-name, unknown-sheet}`, `block`. Else if any Warning has severity `high`, `review`. Else `ok`. Warnings are sorted by severity, code, then cell and capped at 100 (`truncated: true` if cut). Suggestions are deduplicated by `code` and the sorted cell list.
-
-**What preflight does not do.** It does not recalculate, does not write, and does not run `impact.cypher`. It does not evaluate whether the new value is sensible.
-
-### CLI: `cellar preflight`
-
-```text
-cellar preflight <store> --cell <id> (--formula "=..." | --value <n>) [--json]
-cellar preflight <store> --edits <path|-> [--json]
-```
-
-`--value` is parsed as a number; a non-number is an error. Default output is a readable summary: verdict on the first line, the `changes` line, one line per warning (`severity code cell message`), one line per suggestion. `--json` prints the report. Exit 0 for any produced report; exit 1 with a message to stderr for bad input or a missing store.
-
-## MCP server
-
-`src/mcp/server.ts` exports `createServer(runner: Runner, smellFiles: QueryFile[], preflightFiles: QueryFile[])` so the tool code is separate from the transport. `src/cli/mcp.ts` checks that the store path exists, builds a read-only `NodeRunner`, loads the query files, connects the server to `StdioServerTransport` and writes only protocol messages to stdout (logging uses `console.error`). The exact registration call follows the installed SDK version (`registerTool` with a zod shape, or `tool`); the task checks the version and reads its types.
-
-### Tool schemas
+#### Tool schemas and results
 
 ```ts
-// explain_cell
-input:  { cell: z.string().describe('Cell id such as "P&L!C5"'),
-          max_steps: z.number().int().min(1).max(50).default(6) }
-output: { cell: string, kind: string, formula: string | null, value: unknown,
-          row_label: string | null, col_label: string | null,
-          derivation: string,
-          precedents: { cell, kind, formula, value, steps, row_label, col_label }[],   // <= 100
-          truncated: boolean }
+const Severity = z.enum(['high', 'medium', 'low', 'info']);
 
-// blast_radius
-input:  { cells: z.array(z.string()).min(1).max(50) }
-output: { dependents_count: number, outputs_count: number,
-          outputs: string[],                                                              // <= 50
-          dependents: { cell, formula, steps, is_output }[],                               // <= 50, nearest first
-          truncated: boolean }
-
-// find_smells
-input:  { only: z.array(z.string()).optional(),
-          min_severity: z.enum(['high','medium','low','info']).default('info') }
-output: { findings: { smell, cell, severity, evidence }[],                                 // <= 100
-          total: number, truncated: boolean }
-
-// preflight_edit
-input:  { edits: z.array(z.union([
-            z.object({ cell: z.string(), formula: z.string() }),
-            z.object({ cell: z.string(), value: z.union([z.number(), z.string(), z.boolean()]) }) ])).min(1).max(50) }
-output: PreflightReport
+explain_cell:   inputSchema { cell: z.string().min(1), max_steps: z.number().int().positive().default(6) }
+blast_radius:   inputSchema { cells: z.array(z.string().min(1)).min(1) }
+find_smells:    inputSchema { only: z.array(z.string()).optional(), min_severity: Severity.optional() }
+preflight_edit: inputSchema { edits: z.array(
+                    z.object({ cell: z.string().min(1), formula: z.string().optional(),
+                               value: z.union([z.number(), z.string(), z.boolean()]).optional() })
+                     .refine(e => (e.formula !== undefined) !== (e.value !== undefined),
+                             { message: 'give exactly one of formula or value' })).min(1) }
 ```
 
-Each handler returns the object as JSON text in `content` (and as `structuredContent` if the SDK version supports it). A thrown error becomes `{ isError: true, content: [{ type: 'text', text: message }] }`.
+| Tool | Result |
+|---|---|
+| `explain_cell` | `{ cell, formula, value, derivation, precedents: [{ cell, steps, kind, formula, value, row_label, col_label }], truncated }`, at most 100 precedents, nearest first |
+| `blast_radius` | `{ cells, dependents, outputs, top: [{ cell, formula, steps, is_output }], truncated }`, `top` at most 50, `outputs` at most 50 |
+| `find_smells` | `{ findings: [Finding], truncated }`, at most 100, sorted as Req 11.2 |
+| `preflight_edit` | the `PreflightReport` above |
 
-`explain_cell` calls `traceBfs(runner, cell, { maxSteps: max_steps + 1 })`; rows with `steps = max_steps + 1` are dropped and only set `truncated`. Its own fields come from the `cells-info` lookup plus `LABELLED_BY`. The `derivation` is built in TypeScript from stored values:
-`<cell> [<row_label>, <col_label>] = <value>, from <formula>, where <label of p1> (<p1>) = <value>, ... and N more` over the step-1 precedents, at most 5 listed. Labels fall back to the cell id. Nothing is calculated.
+`blast_radius.truncated` is true when the 50 dependents were cut. `outputs` is a subset of the dependents, so it can only exceed 50 when the dependents do.
 
-### Tool descriptions (written to the agent)
+`find_smells` validates `only` against the loaded smell names first (Req 20.10). It runs the selected queries, applies `filterFindings` for `min_severity` (so both options give the intersection, Req 20.11), sorts, fetches 101 and trims to 100 (Req 20.14, 20.15).
 
-- `explain_cell`: "Call this when the user asks why a cell has its value, or where a number comes from. Returns the cells it depends on, nearest first, with formulas, cached values and row and column labels. Cite the chain in your answer. Values are the ones Excel saved; Cellar does not recalculate."
-- `blast_radius`: "Call this to find out what depends on a cell or a set of cells before you change them or when the user asks what an input affects. Returns how many cells depend on them, which of those are outputs that nothing else reads, and the nearest 50 dependents."
-- `find_smells`: "Call this when asked to audit, review or check the workbook, and again after every edit you write. Returns formula smells with a cell and evidence. An empty result means Cellar found none of its six smell types; it does not mean the workbook is correct. Report anything new after an edit."
-- `preflight_edit`: "Call this before every edit to this workbook, with every cell you intend to change. Verdict `block`: do not write the edit; explain why. Verdict `review`: show the warnings to the user, offer the apply-to-run suggestion if there is one, and ask before writing. Verdict `ok`: you may write. After you write the edit, re-import the workbook and call `find_smells`; report anything that is new. Cellar never writes to the workbook; you apply the edit yourself."
+#### Tool descriptions (written to the agent)
 
-## `.mcp.json` and skill
+- `explain_cell`: "Call this when the user asks why a cell has its value, where a number comes from, or what feeds a total. Returns the chain of precedents nearest first, with formulas, cached values and row and column labels. Values are the cached results Excel saved; Cellar never recalculates."
+- `blast_radius`: "Call this when the user asks what a change to one or more cells would affect, before proposing an edit to inputs. Returns how many cells depend on them, which dependents are final outputs that nothing else reads, and the nearest 50 dependents. For a full check of a specific edit, call preflight_edit instead."
+- `find_smells`: "Call this when asked to audit the workbook, and after you have written an edit and re-imported the workbook, to confirm nothing new appeared. Returns named silent-error findings (smell, cell, severity, evidence), highest severity first. Finding nothing does not mean the workbook is correct."
+- `preflight_edit`: "Call this before editing any cell of this workbook, with every cell you intend to change. If the verdict is not ok, show the warnings to the user before writing. After writing, re-import the workbook and call find_smells to confirm nothing new appeared. Verdict block means do not write. This tool never changes the workbook."
+
+These carry the Agent_Contract (Req 20.7).
+
+### `.mcp.json` (Requirement 21)
 
 ```json
 {
   "mcpServers": {
-    "cellar": { "command": "node", "args": ["./dist/cli/index.js", "mcp", "./stores/lemonade.rl"] },
-    "relate": { "command": "relate", "args": ["serve", "--mcp", "stdio", "--database", "./stores/lemonade.rl", "--read-only"] }
+    "cellar": {
+      "command": "node",
+      "args": ["dist/cli/index.js", "mcp", "./stores/lemonade.rl"]
+    },
+    "relate": {
+      "command": "relate",
+      "args": ["serve", "--mcp", "stdio", "--database", "./stores/lemonade.rl", "--read-only"]
+    }
   }
 }
 ```
 
-The paths are relative to the repo root, where Claude Code starts project-scoped servers. `dist/` is built by `npm run build` and is not committed. The skill is the guide's template with `npx cellar import` replaced by `node dist/cli/index.js import`, and the contract spelled out once.
+No `env` block, no secrets. `npm run build` must have produced `dist/` first (the README of a later spec states this). `.kiro/settings/` is not touched. The store `stores/lemonade.rl` exists only after the user builds `lemonade.xlsx` and the agent imports it.
 
-## Data models
+### Skill file (`.claude/skills/cellar/SKILL.md`, Requirement 21)
 
-### Smells_Golden layout (`samples/golden/smells.xlsx`)
+Front matter: `name: cellar`; `description: Use when reading, auditing or editing Excel workbooks (.xlsx, .xls). Builds a formula graph with Cellar and checks every edit before it is written.`
 
-One sheet per smell, so a finding's cell id says which smell is being tested. Cached values are written with each formula, as in the other golden workbooks. The exact cells are fixed in task 4 and the `expected.json` is written by hand from the list below. Each item is a Planted_Example (P) or a Near_Miss (N).
+Body outline, following the guide's template:
 
-| Sheet | Contents |
+1. Import: `npx cellar import <file> -o stores/<name>.rl`; re-run after any change to the file. (The skill uses the command name; the project's `bin` provides it.)
+2. To answer "why is X this value", call `explain_cell` and cite the chain.
+3. Before any edit, call `preflight_edit` with every cell to be changed. `block`: do not write, explain why. `review`: show the warnings, offer the `apply-to-run` suggestion, ask before writing.
+4. After writing, re-import and call `find_smells`; report anything new.
+5. Cellar is read-only; the agent applies edits with its own tools.
+6. Cellar checks structure, not business logic. No findings does not mean the workbook is correct.
+
+### Demo workbooks and stores (Requirements 12, 13)
+
+The agent writes `samples/lemonade.errors.md` (the Answer_Key) with the build instructions of Req 12.3 to 12.11, the five planted errors of 12.10 with the Finding each must produce, the note that `rr-style.xlsx` is a synthetic reproduction (12.12), and the expected results of 12.13. The agent never creates or edits the three `.xlsx` files. The tasks document lists their construction as one manual task for the user, placed before every task that runs Smells or Preflight on them; the agent does not mark it complete.
+
+After the user builds the files, in this order:
+
+1. `cellar import` each of the three into `stores/lemonade.rl`, `stores/lemonade-clean.rl`, `stores/rr-style.rl`; commit the three stores.
+2. Run `cellar smells` on each and compare with the Answer_Key (Req 13.2 to 13.4). This is a command check, not a test (Req 13.6).
+3. On a mismatch, the agent records the discrepancy and cause in `docs/spike-notes.md`. The fix goes into the smell query, or into the Answer_Key instructions for the user to apply and re-save the workbook.
+
+Expected `lemonade` results derived from the Answer_Key: `range-stops-short` on `P&L!D2` (left out `Revenue!F35`); `hardcoded-in-formula-run` on `Revenue!C20`; `inconsistent-formula` on `Revenue!E25`; one `repeated-constant` on `Costs!E2` listing six cells; `reads-blank-or-text` on `Costs!B15` (target `Assumptions!B9`) and `inconsistent-formula` on `Costs!B15`. `lemonade-clean` has no findings. `rr-style` has `range-stops-short` on `Debt!B51` to `Debt!E51`, each with `Debt!B45` to `Debt!E45` left out.
+
+Two properties of the plan that the queries depend on, checked against the layout in Req 12: `Costs!C` (a typed 1800 per row) sits between `Costs!B` and `Costs!D` whose shapes differ, so it is the horizontal near-miss and no `hardcoded-in-formula-run` appears on the clean workbook; and every monthly block on `P&L` (`Revenue!F2:F13`, `F14:F25`, `F26:F37`) is a Sibling_Block of the next, so only the planted `D2` is flagged.
+
+### Core protection and records
+
+`npm test` runs at the end of every task and passes before the commit (Req 22.1, 22.7). The new core files (`traversal.ts`, `smells.ts`, `caps.ts`, `explain.ts`, `queryfile.ts`, `formula/arith.ts`, `preflight/*`) are covered by the existing `test/no-node-imports.test.ts`, which scans `src/core` (Req 22.2). New Cypher is parameterised and matches by label and id (Req 22.3). `docs/ai-use.md` gets an entry at the end of M3 and at the end of M4 (Req 22.4). One commit per task, files staged by name (Req 22.6).
+
+## Data Models
+
+### Finding
+
+| Field | Type | Rule |
+|---|---|---|
+| `smell` | string | equals the query header `name` |
+| `cell` | string | a Cell id, for example `P&L!D2` |
+| `severity` | `high`, `medium`, `low` or `info` | Severity_Order |
+| `evidence` | map | values are string, number, boolean or lists of those |
+
+Evidence keys per smell:
+
+| Smell | Evidence keys |
 |---|---|
-| `Inconsistent` | Column: a run of 5 formulas `=A{r}*2`-style with the middle one pointing at the wrong row (P, DOWN). Row: a run of 5 formulas with the middle one different (P, RIGHT). Column whose last formula differs from the four above (N). Column of 3 where the middle differs from both neighbours and they differ from each other (N). |
-| `Hardcoded` | Column of formulas with a typed number in the middle (P, DOWN). Row of formulas with a typed number in the middle (P, RIGHT). Opening balance: typed number above a run of formulas (N). Typed number between two formulas with different R1C1 forms (N). |
-| `Ranges` | `SUM(A1:A5)` over A1:A7 data (P, stops-short). `SUM(B3:B7)` over B1:B7 data (P, starts-late). `SUM(C1:C5)` over exactly C1:C5 (N). `SUM(D1:D2)`, 2 rows, with D3 data (N). `SUM(E1:E5)` with E6 blank and E7 data (N). A `SUM` directly under its own range (N). Monthly block F1:F24 with yearly totals `SUM(F1:F12)` and `SUM(F13:F24)` in adjacent cells (N). A formula block G1:G5 with a `SUM` and an `AVERAGE` stacked under it (N). |
-| `Constants` | `0.35` typed in three formulas (P). `0.5` typed in two formulas (N). `ROUND(x, 2)` in three formulas (N). |
-| `BlankText` | `=A1*B1` with B1 blank (P, empty). `=A2+C2` with C2 a text label (P, label). `=SUM(B3)` with B3 blank (N). `=A4*B4` with both numbers (N). `=SUM(A1:B1)` over a blank (N, range). |
-| `Cycles` | `A1 = B1 + 1`, `B1 = A1 + 1` (P). A column of 20 running totals `A{r} = A{r-1} + B{r}` (N). |
+| `inconsistent-formula` | `formula`, `neighbour`, `neighbour_formula` |
+| `hardcoded-in-formula-run` | `value`, `neighbour_formula` |
+| `range-stops-short` | `range`, `first_left_out`, `direction` |
+| `repeated-constant` | `value`, `used_in`, `cells` |
+| `reads-blank-or-text` | `target`, `target_kind` |
+| `circular-reference` | `cells` |
 
-`smells.expected.json` has the usual graph counts, written by hand from this layout, and two new lists: `findings: [{smell, cell}]` for every P and `absentFindings: [{smell, cell}]` for every N. The golden Store test loads the workbook into an in-memory Store, runs `runSmells` with the real files, and compares the sorted `(smell, cell)` pairs with `findings` for equality and checks that no pair of `absentFindings` appears.
+### Cell properties read by this spec
 
-### Lemonade layout (for the manual task)
+`id`, `sheet`, `row`, `col`, `kind`, `vtype`, `value`, `formula`, `r1c1`, `scc`, and the new `arith`. Relationship properties read: `DOWN` and `RIGHT` `gap`, `READS` `via`. Node properties read from `Range`: `r0`, `c0`, `r1`, `c1`, `rows`, `id`. From `Sheet`: `name`, `used_range`. From `Name`: `name`, `scope`, `refers_to`. From `Const`: `value`. No new node label or relationship type is added.
 
-The manual task in `tasks.md` gives every cell. In short:
+### Preflight types
 
-| Sheet | Layout |
+`Edit`, `Warning`, `Suggestion` and `PreflightReport` are given above. `WarningCode` is the union of the eleven codes in the severity table.
+
+## Correctness Properties
+
+*A property is a characteristic or behavior that should hold true across all valid executions of a system-essentially, a formal statement about what the system should do. Properties serve as the bridge between human-readable specifications and machine-verifiable correctness guarantees.*
+
+The workspace scope-guard and the `testing` steering allow only two test files in this spec: the smells golden test and the preflight tests. They forbid more. Properties here are therefore specifications, and each says how it is checked. No property gets its own property-based test, and `fast-check` is not used by this spec. The "Validated by" line names the vehicle:
+
+- **Golden** is `test/golden/smells.test.ts` with `smells.expected.json`.
+- **Preflight tests** are the fifteen tests of Req 18 (eleven codes, three verdicts, one unchanged-Store assertion).
+- **Command check** means running the CLI or the MCP server and comparing with the Answer_Key, as in Req 13 and Req 23.
+
+Reflection on redundancy: the per-orientation and starts-late variants of each smell are folded into one property per smell. The cap rule for three MCP tools and for preflight is one property. The verdict property subsumes the severity mapping, because the severity of a code decides the verdict.
+
+### Property 1: Smell results have the fixed shape
+
+*For any* Store and any Smell_Query, every returned row has exactly the keys `smell`, `cell`, `severity`, `evidence` in that order, `smell` equals the query's header `name`, `severity` is a Severity_Order value, and every `evidence` value is a string, number, boolean or list of those.
+
+**Validates: Requirements 3.2, 3.3, 3.6, 3.7, 10.7**
+
+Validated by: Golden (column check on each query's raw rows; `runSmells` enforces the rest at run time).
+
+### Property 2: inconsistent-formula flags exactly the qualified odd-one-out cells, once
+
+*For any* workbook, `inconsistent-formula` reports a Finding on a formula Cell if and only if, in the vertical or the horizontal orientation, its two gap-0 neighbours are formulas with equal R1C1_Form, its own R1C1_Form differs, and the Run_Qualification_Gate holds; a Cell that qualifies in both orientations has one Finding.
+
+**Validates: Requirements 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7**
+
+Validated by: Golden (`B4`, `G2`, `D12` planted; alternating column, three-cell runs and run ends as near-misses).
+
+### Property 3: hardcoded-in-formula-run flags exactly the plugs between same-shape formulas
+
+*For any* workbook, `hardcoded-in-formula-run` reports a Finding on a numeric input Cell if and only if its two gap-0 neighbours on one axis are formulas with equal R1C1_Form.
+
+**Validates: Requirements 5.1, 5.2, 5.3, 5.4, 5.5**
+
+Validated by: Golden (`Plugs!B4`, `Plugs!G2`; three near-miss shapes).
+
+### Property 4: range-stops-short flags a range exactly when numeric data of the same kind adjoins it unread and unclaimed
+
+*For any* workbook, `range-stops-short` reports a Finding on a formula Cell that reads a single-column range of at least 3 rows if and only if the cell directly below the last row (or directly above the first row) is numeric and of the same `kind`, is not read by the formula, and is not covered by a Sibling_Block.
+
+**Validates: Requirements 6.1, 6.2, 6.3, 6.4, 6.5**
+
+Validated by: Golden (both planted variants; sibling, label, different-kind and blank-gap near-misses); Command check on `lemonade` and `rr-style`.
+
+### Property 5: repeated-constant counts formula Cells, reports the smallest id and lists at most ten
+
+*For any* workbook, `repeated-constant` reports one Finding for each Const used by three or more formula Cells, with `cell` the smallest id in text order, `used_in` the number of formula Cells, and `cells` the first ten ids in text order; a Const used by fewer than three formula Cells has no Finding.
+
+**Validates: Requirements 7.1, 7.2, 7.3, 7.4**
+
+Validated by: Golden (`Const!B1`; two-use near-miss).
+
+### Property 6: reads-blank-or-text depends on the target kind, the arithmetic flag and directness
+
+*For any* workbook, `reads-blank-or-text` reports a Finding on a formula Cell for each direct `READS` target that is an `empty` Cell, and for each direct `READS` target that is a `label` Cell when the formula's Arith_Flag is true; it reports nothing for a plain reference to a label, for unary minus on a label, or for a blank Cell that is only covered by a read Range.
+
+**Validates: Requirements 8.1, 8.2, 8.3, 8.4, 8.5**
+
+Validated by: Golden (`Blank!C1`, `Blank!C2`; `C3`, `C4`, `C5` and `F1` as near-misses).
+
+### Property 7: circular-reference reports one Finding per cycle
+
+*For any* workbook, `circular-reference` reports one Finding per distinct `scc` value, with `cell` the smallest id in text order among the Cells that share it and `cells` all of them, and nothing for a Cell with no `scc`.
+
+**Validates: Requirements 9.1, 9.2, 9.3, 9.4**
+
+Validated by: Golden (two-cell cycle, self-read, acyclic chain).
+
+### Property 8: The Arith_Flag is true exactly for formulas with an infix arithmetic operator
+
+*For any* formula, the importer sets `arith` to true if and only if the formula has an infix `+`, `-`, `*`, `/` or `^` outside string literals; a formula with only a unary minus has it false; Cells that are not formulas have no `arith` property.
+
+**Validates: Requirements 2.1, 2.2, 2.3, 2.4**
+
+Validated by: Golden (the `Blank` sheet exercises true, plain-reference false and unary-minus false through `reads-blank-or-text`); Command check on re-imported stores (the two `cellar query` counts).
+
+### Property 9: Findings are sorted and filtered consistently
+
+*For any* list of Findings, `sortFindings` orders by Severity_Order, then `cell` in text order, then `smell`; `filterFindings` with a minimum severity keeps exactly the Findings at that severity or higher; and the CLI and `find_smells` apply the same functions, so `only` plus `min_severity` give the intersection.
+
+**Validates: Requirements 11.2, 11.3, 20.4, 20.9, 20.11**
+
+Validated by: Command check (`cellar smells` on the demo stores, with and without `--only` and `--json`); Golden indirectly, because it compares the sorted output.
+
+### Property 10: The Verdict is a function of the Warning codes and severities
+
+*For any* list of Warnings, the Verdict is `block` if any code is `invalid-formula`, `unresolved-reference`, `broken-reference`, `unknown-cell` or `creates-cycle`; otherwise `review` if any Warning has severity `high`; otherwise `ok`. Each code has the severity in the severity table.
+
+**Validates: Requirements 15.2, 15.3, 15.4, 15.5, 15.6**
+
+Validated by: Preflight tests (one test per Verdict; one per code, which also fixes the code's severity).
+
+### Property 11: Capped lists are trimmed to the cap and `truncated` is true only when entries were dropped
+
+*For any* capped list, the output holds at most the cap (50 for preflight lists and `blast_radius`, 100 for `explain_cell` and `find_smells`), and `truncated` is true if and only if the source had more entries than the cap, so a list of exactly the cap is not truncated.
+
+**Validates: Requirements 15.7, 15.8, 15.9, 15.10, 20.2, 20.3, 20.12, 20.13, 20.14, 20.15**
+
+Validated by: Command check (a store or edit that exceeds the cap, run through the CLI and the MCP tools). `takeCapped` is one four-line function shared by all callers.
+
+### Property 12: Preflight is deterministic
+
+*For any* Store and any list of Edits, running Preflight twice yields identical reports.
+
+**Validates: Requirements 15.11**
+
+Validated by: Command check (run the same `cellar preflight` twice and compare the JSON); the report has no timestamps and every list is sorted.
+
+### Property 13: Preflight never changes the Store
+
+*For any* Store and any Edits, the Store's node count, relationship count and every Cell's properties are the same after Preflight as before.
+
+**Validates: Requirements 14.8, 18.4**
+
+Validated by: Preflight tests (the unchanged-Store assertion); the read-only open enforces it at run time.
+
+### Property 14: An invalid Edit does not hide or add other Edits' results
+
+*For any* list of Edits in which some are invalid, every invalid Edit contributes all its validity Warnings and no stage 3 to 9 Warning, and every valid Edit contributes the same Warnings it would contribute alone, apart from effects of the other Edits that Req 17.7 requires.
+
+**Validates: Requirements 16.6, 16.7**
+
+Validated by: Preflight tests (the `block` Verdict test uses one valid and one invalid Edit and checks both).
+
+### Property 15: Changes equal the Store's dependents of the valid edited cells
+
+*For any* Store and valid Edits, `changes.cells` is the number of dependents `impactBfs` returns for the edited cells, `changes.outputs` are those with `is_output`, `changes.max_steps` is the largest step count, and an edited Cell with no dependents gives 0.
+
+**Validates: Requirements 16.8, 16.10**
+
+Validated by: Preflight tests (`formula-to-value` and `plug-will-not-update` tests assert `changes`); Command check on `lemonade` (`Assumptions!B3` reaches `Revenue!C20`).
+
+### Property 16: Every plug beside an impacted formula of the same shape is reported, and nothing else
+
+*For any* Store and Edits, `plug-will-not-update` is reported for a typed numeric Cell if and only if it is not itself edited, lies directly beside a Cell in the impact set, and has on its other side a formula with the same R1C1_Form as that impacted Cell.
+
+**Validates: Requirements 17.1**
+
+Validated by: Preflight tests (`plug-will-not-update`); Command check (Req 23 demo).
+
+### Property 17: Runs are broken or fixed according to the neighbours' agreement
+
+*For any* Store and formula Edit, `breaks-run` is reported if and only if the neighbours on an axis agree, the old formula matched them and the new one does not; `fixes-run` if and only if they agree, the old formula differed and the new one matches. A `breaks-run` carries an `apply-to-run` suggestion listing every Cell of the Run.
+
+**Validates: Requirements 17.2, 17.3**
+
+Validated by: Preflight tests (`breaks-run`, `fixes-run`).
+
+### Property 18: Edits that close a loop, alone or together, give creates-cycle
+
+*For any* Store and Edits, `creates-cycle` is reported on an edited Cell if and only if, in the Store with every edit applied, that Cell is among its own dependents.
+
+**Validates: Requirements 17.4, 17.7**
+
+Validated by: Preflight tests (`creates-cycle`, including a two-edit loop).
+
+### Property 19: Range and read warnings describe exactly the changed ranges and new references
+
+*For any* formula Edit, `range-changes` lists the populated cells that stop and start being counted when a range's bounds change, and `reads-blank-or-text` is reported for each new direct reference to a blank Cell, and to a label Cell when the new formula has infix arithmetic.
+
+**Validates: Requirements 17.5, 17.6, 17.8**
+
+Validated by: Preflight tests (`range-changes`, `reads-blank-or-text`).
+
+### Property 20: Validity checks name the problem
+
+*For any* Edit, an unknown sheet or an address outside the used range gives `unknown-cell`; an unbalanced or empty formula gives `invalid-formula`; an undefined name or sheet gives `unresolved-reference` naming it; a `#REF!` gives `broken-reference`; and a blank address inside the used range is accepted.
+
+**Validates: Requirements 16.1, 16.2, 16.3, 16.4, 16.5**
+
+Validated by: Preflight tests (`unknown-cell`, `invalid-formula`, `unresolved-reference`, `broken-reference`).
+
+### Property 21: A failed tool call returns an error result and the server keeps running
+
+*For any* MCP tool call with a missing cell or invalid input, the server returns a tool error result whose message names the problem, and the next call succeeds.
+
+**Validates: Requirements 19.7, 20.10**
+
+Validated by: Command check (the Req 23 manual demo and an MCP call with a bad cell id).
+
+## Error Handling
+
+| Where | Failure | Behaviour |
+|---|---|---|
+| `smells`, `preflight`, `mcp` | Store path does not exist | Error naming the path on standard error, exit 1, no file created (the check runs before `Database.open`, which never creates a store read-only anyway) |
+| `smells` | `--only` names an unknown smell | Error names it and lists the known smells; exit 1 |
+| `smells` | Findings found | Exit 0 |
+| `smells` | A query returns the wrong columns or a bad `smell`, `severity` or `evidence` | `SmellQueryError` naming the file; exit 1. A defect, not a user error. |
+| `smells` | Relate error | `CellarRunnerError` message printed; exit 1 |
+| `preflight` | `--edits` with `--cell`, `--formula` or `--value`; both or neither of formula and value; `--cell` without exactly one of them; non-numeric `--value`; empty or duplicate edits | Error naming the problem; exit 1 |
+| `preflight` | A bad edit (unknown cell, invalid formula, loop) | Not an error. It is a Warning in the report and the exit code is 0 for every Verdict. |
+| MCP | Unknown cell, bad input, unknown smell name | Tool error result `{ isError: true }` with a message naming the problem; server keeps running |
+| MCP | Unexpected exception inside a handler | Same tool error result; stack to standard error |
+| MCP | A library prints to standard output | Guarded by redirecting `console.log` and `console.info` to standard error |
+| Smell query | Nested `NOT EXISTS` unsupported or wrong | Fallback to `(smell, cell)` de-duplication in `runSmells`; decided by the golden test |
+| Stores | A store imported before the `arith` change | `reads-blank-or-text` misses text reads (property missing). The re-import task and the two `cellar query` checks prevent this. |
+| Demo workbooks | The user's layout differs from the Answer_Key | The user updates the Answer_Key (Req 12.15) before the smell check runs. A real mismatch goes to `docs/spike-notes.md` (Req 13.5). |
+
+Open points for the owner:
+
+1. **Run_Qualification_Gate.** The requirements name it but do not define it. This design defines it as an anchored run (one neighbour has a same-shape neighbour beyond it). A three-cell run with a bad middle cell is therefore not flagged. Confirm, or give a different definition.
+2. **`apply-to-run` contents.** It includes the edited Cell, as Req 17.2 says. The build guide's example leaves it out.
+3. **Uncapped `warnings` array.** Req 15.7 caps lists of cells but not the number of Warnings. A broad edit could produce one `plug-will-not-update` per plug. A cap on Warnings would be a requirements change; none is made here.
+4. **Duplicate edits and an empty edits list** are rejected as input errors. The requirements do not mention them.
+5. **Warning extras.** `cells`, `stops_counted`, `starts_counted` and the `direction` evidence key are additions to the keys the requirements list.
+6. **`.mcp.json` command.** `node dist/cli/index.js mcp …` instead of `npx cellar mcp …`.
+7. **`creates-cycle` on a cell that was already on a cycle.** It is reported if the new formula keeps the cell on a loop. The message says "after this edit", not "new".
+
+## Testing Strategy
+
+Property-based testing applies to this feature in principle, because smells and preflight are logic over structured data. This spec does not add property-based tests, because the workspace scope-guard and the `testing` steering allow no tests beyond those the requirements list. The workflow's usual rule of one property-based test per property is set aside for that reason. The properties above are specifications, checked by the two permitted test files and by commands. This is also why `fast-check` is not used in this spec.
+
+**Tests added (and only these):**
+
+1. `test/golden/smells.test.ts` (Req 10). It builds `smells.xlsx` into an in-memory Store, checks every query's column set, runs every smell and requires the findings to equal `smells.expected.json` with no missing and no extra Findings. It also covers the Arith_Flag path through the `Blank` sheet.
+2. `test/preflight/preflight.test.ts` (Req 18). Fifteen tests: one for each of the eleven Warning codes; one for each Verdict (`block`, `review`, `ok`); and one assertion that the Store is unchanged after Preflight runs. They use small in-memory SheetJS workbooks from `test/preflight/fixtures.ts`, `Database.open(':memory:')`, and create no files.
+
+| Test | Fixture and edit |
 |---|---|
-| `Assumptions` | A1 title; rows 2 to 15: label in A, value in B. B2 growth, B3 price, B4 unit cost, B5 tax rate, B6 to B8 opening cups, B9 to B11 wages, rent, marketing, B12 delivery cost per cup, B13 to B15 utilities, insurance, other. |
-| `Revenue` | Row 4 headers; rows 5 to 40 are 36 months. B to D units by product, E total units, F to H revenue by product, I total revenue. 288 formulas. |
-| `Costs` | Rows 5 to 40. B cost of cups, C to H fixed costs, I total. 288 formulas. |
-| `P&L` | Columns B to D are FY2025 to FY2027. Revenue lines 5 to 7, total 8, cost lines 13 to 19, total 20, profit before tax 22, tax 23, net profit 24. |
-| `Summary` | Rows 4 to 8 and 10, columns B to D. |
+| `unknown-cell` | Edit `Nope!A1` value 1 |
+| `invalid-formula` | Edit `Sheet1!B2` formula `=SUM(A1:A3` |
+| `unresolved-reference` | Edit with `=Missing+1`, and one with `=Nope!A1` |
+| `broken-reference` | Edit with `=#REF!+1` |
+| `formula-to-value` | Run `B1:B6` of `=A1`..; value edit on `B3` |
+| `plug-will-not-update` | Same run with `B4` typed; value edit on `A3` |
+| `breaks-run` | Same run; formula edit `B3` `=A4`; asserts `apply-to-run` |
+| `fixes-run` | Run with an odd `B3`; edit `B3` to match |
+| `creates-cycle` | `B1 =A1`; edits `A1 =B1`, and a second case with both cells edited |
+| `range-changes` | `T1 =SUM(A1:A5)` edited to `=SUM(A1:A3)`; asserts the two cells that stop being counted |
+| `reads-blank-or-text` | Edit to `=A1*Z9` with `Z9` blank inside the used range |
+| Verdict `block` | One valid and one invalid edit together (also checks Property 14) |
+| Verdict `review` | The plug case |
+| Verdict `ok` | A value edit with dependents and no plug; also the unchanged-Store assertion |
 
-About 640 formula cells. Five planted errors in `lemonade.xlsx`, none in `lemonade-clean.xlsx`.
+**Not tested by code (checked by commands or by hand):**
 
-## Error handling
+- The three stores and `cellar smells` results against the Answer_Key (Req 13). The criteria are verified by running the commands.
+- The Arith_Flag on the re-imported stores (two `cellar query` counts).
+- MCP behaviour: start, stdout hygiene, tool errors, read-only open next to `relate serve --mcp stdio --read-only`, and the `truncated` flags at the cap. Verified with a scripted stdio session and by the manual demo check.
+- The Req 23 demo on `lemonade.xlsx`: `explain_cell` on a total, `find_smells`, and a proposed edit of `Assumptions!B3` to 5, which must return `review` with `plug-will-not-update` on `Revenue!C20`. The user performs it; the agent does not mark it complete.
 
-- `UnknownSmellError`, `PreflightInputError`, `StoreNotFoundError` carry plain messages. CLI commands print `Error: <message>` to stderr and exit 1. MCP handlers turn them into tool errors.
-- A `CellarRunnerError` from a query is printed with its `code`; the MCP server returns it as a tool error and keeps running.
-- A query file that fails its header or column check stops the command with a message naming the file. This is a developer error and is caught by the golden test.
-- Preflight never throws for a bad formula; it returns warnings. It throws only for malformed input.
+**Existing checks that keep running:** the Core suite, and `test/no-node-imports.test.ts`, which now also scans the new `src/core` files.
 
-## Testing
-
-Per the brief, tests are limited to:
-
-1. **Smells golden** (Requirement 11): `smells` is added to the lists in `test/golden/golden.test.ts` (graph comparison) and `test/golden/store.test.ts` (in-memory Store), and the Store test gains a findings comparison for workbooks whose `expected.json` has `findings`.
-2. **Preflight** (Requirement 17): `test/preflight.test.ts`, one test per Warning code (13) and one per Verdict (3). Each builds a small workbook with SheetJS in the test, runs it through the Core pipeline into an in-memory Store, and calls `preflight` with the real preflight query files. The `ok` test uses an edit with no warnings; the `review` test uses a `formula-to-value` or a plug; the `block` test uses a cycle.
-
-Everything else is checked by running the commands, as Cellar Core did for the gate: the demo-store check (Requirement 13), the MCP smoke run with an ad-hoc script that is deleted afterwards (initialize, list tools, one call per tool, run beside `relate serve --mcp`), and the manual agent check. The smoke result is recorded in `docs/spike-notes.md`.
-
-## Correctness notes
-
-These are design invariants, checked by the golden test, `tsc` or the manual runs, not by new tests.
-
-1. Every smell returns exactly `smell, cell, severity, evidence`, checked by `runSmells` at run time.
-2. Smells and preflight never write: the runner is opened read-only, and read-only opens cannot write.
-3. A smell is silent on its Near_Misses (Smells_Golden) and on `lemonade-clean` (Requirement 13).
-4. Preflight reports a plug only for a typed number beside a formula in the Changed_Set, never for the plug the user is editing.
-5. Verdict depends only on the warning list: `block` iff a Blocking_Code is present, else `review` iff a high warning is present, else `ok`.
-6. No tool in the MCP server writes, and none duplicates query logic from the CLI.
+**Order of work (Req 10.8):** `make-golden.ts` and `smells.expected.json` first; then the arith change and the traversal move; then the six queries until the golden test passes; then the runner and `cellar smells`; then the Answer_Key and the manual workbook task; then re-import of `budget.rl` and `edge-cases.rl`; then preflight with its tests; then the MCP server, `.mcp.json` and the skill; the manual demo check last. Each task ends with `npm test` and one commit of the files it touched, staged by name.
