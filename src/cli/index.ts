@@ -5,6 +5,7 @@ import { formatImpact, runImpact } from './impact.js';
 import { runPreflightCommand, type PreflightOptions } from './preflight.js';
 import { runMcpCommand } from './mcp.js';
 import { formatQuery, runQuery } from './query.js';
+import { formatStats, runStatsCommand } from './stats.js';
 import { formatFindings, runSmellsCommand } from './smells.js';
 import { formatTrace, runTrace } from './trace.js';
 
@@ -113,6 +114,18 @@ program
     try {
       // No process.exit(0): the server runs until the transport closes.
       await runMcpCommand(store);
+    } catch (e) {
+      console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);
+      process.exit(1);
+    }
+  });
+program
+  .command('stats <dir>')
+  .description('Import every spreadsheet in a directory into memory and write eval/results/corpus.json')
+  .action(async (dir: string) => {
+    try {
+      console.log(formatStats(await runStatsCommand(dir)));
+      process.exit(0);
     } catch (e) {
       console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);
       process.exit(1);
