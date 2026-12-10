@@ -89,6 +89,26 @@ const RELS: RelSpec[] = [
   { key: 'usesConst', type: 'USES_CONST', from: 'Cell', to: 'Const' },
 ];
 
+const KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/**
+ * An inline property map such as `{id: r.id, kind: r.kind}` for the keys present in `rows`.
+ * Writing properties inline in CREATE is about three times faster in Relate than
+ * `SET n = r`. Keys are Cellar's own row field names, checked against an identifier
+ * pattern; values still travel only in `$rows`. A key missing from a row reads as
+ * null, and Relate does not store null properties.
+ */
+export function propMap(rows: Array<Record<string, unknown>>, source: string): string {
+  const keys = new Set<string>();
+  for (const row of rows) for (const k of Object.keys(row)) keys.add(k);
+  if (keys.size === 0) return '';
+  const parts = [...keys].sort().map((k) => {
+    if (!KEY_RE.test(k)) throw new Error(`unsafe property name: ${JSON.stringify(k)}`);
+    return `${k}: ${source}.${k}`;
+  });
+  return ` {${parts.join(', ')}}`;
+}
+
 async function runBatches(runner: Runner, cypher: string, rows: object[]): Promise<number> {
   for (const part of chunk(rows)) {
     await runner.run(cypher, { rows: part });
@@ -108,14 +128,11 @@ export async function loadBatch(runner: Runner, batch: GraphBatch, options: Load
     await runner.run(stmt);
   }
 
-  total += await runBatches(
-    runner,
-    'UNWIND $rows AS r CREATE (n:Workbook) SET n = r',
-    [sanitizeProps(batch.workbook)],
-  );
+  const workbook = [sanitizeProps(batch.workbook)];
+  total += await runBatches(runner, `UNWIND $rows AS r CREATE (n:Workbook${propMap(workbook, 'r')})`, workbook);
   for (const [key, label] of NODE_LABELS) {
     const rows = (batch[key] as Row[]).map(sanitizeProps);
-    total += await runBatches(runner, `UNWIND $rows AS r CREATE (n:${label}) SET n = r`, rows);
+    total += await runBatches(runner, `UNWIND $rows AS r CREATE (n:${label}${propMap(rows, 'r')})`, rows);
   }
 
   for (const spec of RELS) {
@@ -125,7 +142,7 @@ export async function loadBatch(runner: Runner, batch: GraphBatch, options: Load
     });
     const cypher =
       `UNWIND $rows AS r MATCH (a:${spec.from} {id: r.from}), (b:${spec.to} {id: r.to}) ` +
-      `CREATE (a)-[e:${spec.type}]->(b) SET e = r.props`;
+      `CREATE (a)-[e:${spec.type}${propMap(rows.map((x) => x.props), 'r.props')}]->(b)`;
     total += await runBatches(runner, cypher, rows);
   }
 
