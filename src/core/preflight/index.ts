@@ -1,5 +1,7 @@
 // Preflight entry point. No Node built-ins and no @relate/* imports allowed here.
 import type { Runner } from '../runner.js';
+import { computeChanges, formulaToValue } from './blast.js';
+import { findPlugs } from './plugs.js';
 import { buildReport } from './report.js';
 import { loadContext, validateEdit } from './validate.js';
 import type { Edit, PreflightQueries, PreflightReport, Suggestion, Warning } from './types.js';
@@ -22,9 +24,20 @@ export async function preflightEdits(
   const warnings: Warning[] = checks.flatMap((c) => c.warnings);
   const suggestions: Suggestion[] = [];
 
-  // Valid edits go on to the later stages as they are added.
   const validEdits = checks.filter((c) => c.valid).map((c) => c.edit);
-  void validEdits;
+  const validIds = validEdits.map((e) => e.cell);
 
-  return buildReport({ cells: 0, outputs: [], max_steps: 0, warnings, suggestions });
+  const changes = await computeChanges(runner, validIds);
+  warnings.push(...formulaToValue(ctx, validEdits));
+  warnings.push(
+    ...(await findPlugs(runner, queries, validIds, changes.dependents, edits.map((e) => e.cell))),
+  );
+
+  return buildReport({
+    cells: changes.cells,
+    outputs: changes.outputs,
+    max_steps: changes.max_steps,
+    warnings,
+    suggestions,
+  });
 }
