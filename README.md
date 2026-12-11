@@ -13,7 +13,7 @@ A spreadsheet error can sit unseen for years. The Reinhart-Rogoff austerity pape
 
 ## How it uses Relate
 
-`Mode: single file`. Each workbook becomes one `.rl` store, because a store holds one writer or many readers, never both.
+`Mode: single file`. Each workbook becomes one `.rl` store that travels with it and opens with one flag. Import writes and checkpoints it once; every other command opens it read-only.
 
 Graph model. Nodes: Cell, Range, Sheet, Name, Const. Relationships: READS, COVERS, DOWN, RIGHT, LABELLED_BY, USES_CONST.
 
