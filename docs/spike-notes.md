@@ -214,3 +214,11 @@ The owner delegated Manual task A. Kiro labelled the 40 rows of `eval/handcheck.
 | Cellar mistake | 8 | 6 `reads-blank-or-text` where the "label" is a number stored as text, which Excel coerces; 1 `repeated-constant` on `*-1`, which the ignore list should drop like 1; 1 `hardcoded-in-formula-run` on a typed data column between difference columns |
 
 The sample is skewed: 30 of the 40 come from two versions of one workbook (`lynn_blair` 144 and 152), and 35 are `reads-blank-or-text`. One blank read (`Sheet1!AL35` reading `July!AE49`, a blank between two filled rows) is labelled deliberate but may be missing data. Not fixed: number-stored-as-text targets and `-1` in the constant ignore list.
+
+### Fixes after the hand-check
+
+- `-1` added to the constant ignore list (`604bd27`), so `*-1` sign flips are no longer `repeated-constant`.
+- A label that is a number stored as text (for example `"36"`) no longer counts as text in `reads-blank-or-text` or in preflight (`47915c1`). Excel converts it in arithmetic.
+- Found while checking: piped CLI output was cut at 64 KiB because the CLI exited before stdout flushed. Fixed in `3fafb34`.
+- Re-checked on the Enron files: the 6 numeric-text findings and the `-1` finding are gone. The `hardcoded-in-formula-run` mistake (a data column between difference columns) is not fixed.
+- Re-run with seed 42: `injection.json` is unchanged. `corpus.json`: reads-blank-or-text share 26.5% -> 22.4%; median import 118 ms, slowest 1,950 ms. Other aggregates unchanged.

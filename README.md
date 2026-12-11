@@ -69,11 +69,11 @@ Error injection (seed 42, 14 base workbooks, 998 mutants). Each mutant is a clea
 
 The low recall for range stops short is a real result and was not tuned away.
 
-Enron corpus: 49 workbooks imported, 1 failed. Parse_Coverage is 99.17%. Share of workbooks with at least one finding: repeated constant 59.2%, range stops short 28.6%, reads blank or text 26.5%, inconsistent formula 18.4%, hard-coded value 10.2%, circular reference 0%. Nine of the 49 have no formulas.
+Enron corpus: 49 workbooks imported, 1 failed. Parse_Coverage is 99.17%. Share of workbooks with at least one finding: repeated constant 59.2%, range stops short 28.6%, reads blank or text 22.4%, inconsistent formula 18.4%, hard-coded value 10.2%, circular reference 0%. Nine of the 49 have no formulas.
 
-Hand-checked: 40 random findings on 7 Enron workbooks: 1 real problem, 31 deliberate, 8 Cellar mistakes. Labelled by the AI agent, not by hand. Most findings are blank reads in filled-down templates; the mistakes are numbers stored as text and a `*-1` sign flip.
+Hand-checked: 40 random findings on 7 Enron workbooks: 1 real problem, 31 deliberate, 8 Cellar mistakes. Labelled by the AI agent, not by hand. Most findings are blank reads in filled-down templates; the mistakes were numbers stored as text and a `*-1` sign flip, both since fixed, which removes 7 of the 8.
 
-Speed: `import` takes 0.39 s on a small workbook and 2.49 s on a 7,202-cell one. On that workbook `trace` takes 237 ms and `impact` 190 ms. Across the corpus, median import is 113 ms and the slowest is 2,150 ms.
+Speed: `import` takes 0.39 s on a small workbook and 2.49 s on a 7,202-cell one. On that workbook `trace` takes 237 ms and `impact` 190 ms. Across the corpus, median import is 118 ms and the slowest is 1,950 ms.
 
 ## Limitations
 

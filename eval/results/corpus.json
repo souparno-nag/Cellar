@@ -7,11 +7,11 @@
     "hardcoded-in-formula-run": 0.102,
     "inconsistent-formula": 0.1837,
     "range-stops-short": 0.2857,
-    "reads-blank-or-text": 0.2653,
+    "reads-blank-or-text": 0.2245,
     "repeated-constant": 0.5918
   },
-  "median_import_ms": 113,
-  "slowest_import_ms": 2150,
+  "median_import_ms": 118,
+  "slowest_import_ms": 1950,
   "slowest_file": "dutch_quigley_000_1_1.pst.199.xls",
   "files": [
     {
@@ -31,7 +31,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 0
       },
-      "import_ms": 462
+      "import_ms": 390
     },
     {
       "file": "brad_mckay_000_1_1.pst.11.xls",
@@ -50,7 +50,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 1
       },
-      "import_ms": 76
+      "import_ms": 55
     },
     {
       "file": "cara_semperger_000_1_1.pst.40.xls",
@@ -69,7 +69,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 0
       },
-      "import_ms": 56
+      "import_ms": 47
     },
     {
       "file": "dan_hyvl_000_1_1.pst.131.xls",
@@ -88,7 +88,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 0
       },
-      "import_ms": 333
+      "import_ms": 260
     },
     {
       "file": "daren_farmer_000_1_1.pst.1198.xls",
@@ -107,7 +107,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 0
       },
-      "import_ms": 50
+      "import_ms": 41
     },
     {
       "file": "darrell_schoolcraft_000_1_1_1.pst.145.xls",
@@ -126,7 +126,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 0
       },
-      "import_ms": 159
+      "import_ms": 149
     },
     {
       "file": "darrell_schoolcraft_000_1_1_1.pst.147.xls",
@@ -145,7 +145,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 0
       },
-      "import_ms": 141
+      "import_ms": 118
     },
     {
       "file": "darrell_schoolcraft_000_1_1_1.pst.381.xls",
@@ -164,7 +164,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 0
       },
-      "import_ms": 97
+      "import_ms": 112
     },
     {
       "file": "darrell_schoolcraft_000_1_1_1.pst.429.xls",
@@ -183,7 +183,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 0
       },
-      "import_ms": 54
+      "import_ms": 41
     },
     {
       "file": "darrell_schoolcraft_000_1_1_1.pst.443.xls",
@@ -202,7 +202,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 0
       },
-      "import_ms": 113
+      "import_ms": 122
     },
     {
       "file": "darrell_schoolcraft_000_1_1_1.pst.593.xls",
@@ -221,7 +221,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 0
       },
-      "import_ms": 72
+      "import_ms": 77
     },
     {
       "file": "darron_c_giron_002_1_1_1.pst.153.xls",
@@ -240,7 +240,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 0
       },
-      "import_ms": 175
+      "import_ms": 172
     },
     {
       "file": "darron_c_giron_002_1_1_1.pst.165.xls",
@@ -256,10 +256,10 @@
         "hardcoded-in-formula-run": 0,
         "inconsistent-formula": 0,
         "range-stops-short": 2,
-        "reads-blank-or-text": 67,
+        "reads-blank-or-text": 0,
         "repeated-constant": 6
       },
-      "import_ms": 107
+      "import_ms": 103
     },
     {
       "file": "darron_c_giron_002_1_1_1.pst.199.xls",
@@ -275,10 +275,10 @@
         "hardcoded-in-formula-run": 0,
         "inconsistent-formula": 0,
         "range-stops-short": 2,
-        "reads-blank-or-text": 67,
+        "reads-blank-or-text": 0,
         "repeated-constant": 6
       },
-      "import_ms": 102
+      "import_ms": 106
     },
     {
       "file": "dutch_quigley_000_1_1.pst.199.xls",
@@ -297,7 +297,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 0
       },
-      "import_ms": 2150
+      "import_ms": 1950
     },
     {
       "file": "gerald_nemec_000_1_1.pst.159.xls",
@@ -316,7 +316,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 0
       },
-      "import_ms": 87
+      "import_ms": 75
     },
     {
       "file": "jonathan_mckay_001_1_1.pst.114.xls",
@@ -335,7 +335,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 0
       },
-      "import_ms": 98
+      "import_ms": 100
     },
     {
       "file": "kevin_hyatt_000_1_1.pst.24.xls",
@@ -354,7 +354,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 2
       },
-      "import_ms": 46
+      "import_ms": 42
     },
     {
       "file": "kimberly_watson_000_1_1.pst.27.xls",
@@ -373,7 +373,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 0
       },
-      "import_ms": 225
+      "import_ms": 201
     },
     {
       "file": "kimberly_watson_000_1_1.pst.70.xls",
@@ -392,7 +392,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 2
       },
-      "import_ms": 1756
+      "import_ms": 1641
     },
     {
       "file": "lisa_gang_000_1_1.pst.156.xls",
@@ -411,7 +411,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 1
       },
-      "import_ms": 55
+      "import_ms": 35
     },
     {
       "file": "lisa_gang_000_1_1.pst.196.xls",
@@ -449,7 +449,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 1
       },
-      "import_ms": 43
+      "import_ms": 34
     },
     {
       "file": "lisa_gang_000_1_1.pst.287.xls",
@@ -468,7 +468,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 1
       },
-      "import_ms": 51
+      "import_ms": 27
     },
     {
       "file": "lisa_gang_000_1_1.pst.292.xls",
@@ -487,7 +487,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 1
       },
-      "import_ms": 36
+      "import_ms": 33
     },
     {
       "file": "lisa_gang_000_1_1.pst.312.xls",
@@ -506,7 +506,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 1
       },
-      "import_ms": 38
+      "import_ms": 35
     },
     {
       "file": "lisa_gang_000_1_1.pst.327.xls",
@@ -525,7 +525,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 1
       },
-      "import_ms": 33
+      "import_ms": 29
     },
     {
       "file": "lynn_blair_000_1_1.pst.144.xls",
@@ -544,9 +544,9 @@
         "inconsistent-formula": 2,
         "range-stops-short": 3,
         "reads-blank-or-text": 742,
-        "repeated-constant": 2
+        "repeated-constant": 1
       },
-      "import_ms": 1219
+      "import_ms": 1159
     },
     {
       "file": "lynn_blair_000_1_1.pst.152.xls",
@@ -565,9 +565,9 @@
         "inconsistent-formula": 2,
         "range-stops-short": 5,
         "reads-blank-or-text": 212,
-        "repeated-constant": 2
+        "repeated-constant": 1
       },
-      "import_ms": 1790
+      "import_ms": 1716
     },
     {
       "file": "lynn_blair_000_1_1.pst.158.xls",
@@ -586,7 +586,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 0
       },
-      "import_ms": 25
+      "import_ms": 28
     },
     {
       "file": "marie_heard_000_1_1.pst.35.xls",
@@ -605,7 +605,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 0
       },
-      "import_ms": 51
+      "import_ms": 54
     },
     {
       "file": "richard_ring_000_1_1.pst.90.xls",
@@ -624,7 +624,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 1
       },
-      "import_ms": 29
+      "import_ms": 35
     },
     {
       "file": "sara_shackleton_000_1_1_1.pst.54.xls",
@@ -643,7 +643,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 0
       },
-      "import_ms": 59
+      "import_ms": 50
     },
     {
       "file": "sara_shackleton_001_1_1.pst.346.xls",
@@ -662,7 +662,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 0
       },
-      "import_ms": 91
+      "import_ms": 55
     },
     {
       "file": "scott_neal_000_1_1.pst.1000.xls",
@@ -681,7 +681,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 4
       },
-      "import_ms": 456
+      "import_ms": 393
     },
     {
       "file": "scott_neal_000_1_1.pst.685.xls",
@@ -700,9 +700,9 @@
         "inconsistent-formula": 1,
         "range-stops-short": 2,
         "reads-blank-or-text": 10,
-        "repeated-constant": 5
+        "repeated-constant": 4
       },
-      "import_ms": 494
+      "import_ms": 523
     },
     {
       "file": "scott_neal_000_1_1.pst.694.xls",
@@ -721,9 +721,9 @@
         "inconsistent-formula": 1,
         "range-stops-short": 2,
         "reads-blank-or-text": 10,
-        "repeated-constant": 5
+        "repeated-constant": 4
       },
-      "import_ms": 509
+      "import_ms": 512
     },
     {
       "file": "scott_neal_000_1_1.pst.695.xls",
@@ -742,9 +742,9 @@
         "inconsistent-formula": 1,
         "range-stops-short": 2,
         "reads-blank-or-text": 10,
-        "repeated-constant": 5
+        "repeated-constant": 4
       },
-      "import_ms": 501
+      "import_ms": 526
     },
     {
       "file": "scott_neal_000_1_1.pst.708.xls",
@@ -763,9 +763,9 @@
         "inconsistent-formula": 0,
         "range-stops-short": 1,
         "reads-blank-or-text": 10,
-        "repeated-constant": 6
+        "repeated-constant": 5
       },
-      "import_ms": 509
+      "import_ms": 504
     },
     {
       "file": "scott_neal_000_1_1.pst.752.xls",
@@ -784,9 +784,9 @@
         "inconsistent-formula": 0,
         "range-stops-short": 1,
         "reads-blank-or-text": 10,
-        "repeated-constant": 6
+        "repeated-constant": 5
       },
-      "import_ms": 499
+      "import_ms": 522
     },
     {
       "file": "scott_neal_000_1_1.pst.827.xls",
@@ -805,9 +805,9 @@
         "inconsistent-formula": 1,
         "range-stops-short": 2,
         "reads-blank-or-text": 10,
-        "repeated-constant": 5
+        "repeated-constant": 4
       },
-      "import_ms": 520
+      "import_ms": 518
     },
     {
       "file": "scott_neal_000_1_1.pst.832.xls",
@@ -826,9 +826,9 @@
         "inconsistent-formula": 1,
         "range-stops-short": 2,
         "reads-blank-or-text": 10,
-        "repeated-constant": 5
+        "repeated-constant": 4
       },
-      "import_ms": 538
+      "import_ms": 519
     },
     {
       "file": "scott_neal_000_1_1.pst.943.xls",
@@ -847,9 +847,9 @@
         "inconsistent-formula": 0,
         "range-stops-short": 0,
         "reads-blank-or-text": 0,
-        "repeated-constant": 4
+        "repeated-constant": 3
       },
-      "import_ms": 413
+      "import_ms": 438
     },
     {
       "file": "scott_neal_000_1_1.pst.978.xls",
@@ -868,7 +868,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 4
       },
-      "import_ms": 398
+      "import_ms": 391
     },
     {
       "file": "scott_neal_000_1_1.pst.998.xls",
@@ -887,7 +887,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 4
       },
-      "import_ms": 402
+      "import_ms": 375
     },
     {
       "file": "shelley_corman_000_1_1.pst.57.xls",
@@ -906,7 +906,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 2
       },
-      "import_ms": 321
+      "import_ms": 282
     },
     {
       "file": "theresa_staab_000_1_1.pst.149.xls",
@@ -946,7 +946,7 @@
         "reads-blank-or-text": 10,
         "repeated-constant": 2
       },
-      "import_ms": 271
+      "import_ms": 262
     },
     {
       "file": "tracy_geaccone_000_1_1.pst.210.xls",
@@ -965,7 +965,7 @@
         "reads-blank-or-text": 0,
         "repeated-constant": 0
       },
-      "import_ms": 15
+      "import_ms": 16
     }
   ],
   "failures": [
