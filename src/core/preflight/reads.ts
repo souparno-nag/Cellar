@@ -11,10 +11,15 @@ import type { Edit, PreflightQueries, Warning } from './types.js';
 import type { PreflightContext } from './validate.js';
 
 /** Kind of a target after all the edits are applied; null when the edits do not decide it. */
+/** True for text that Excel converts to a number in arithmetic, such as "36" or " 1e3". */
+export function isNumericText(v: unknown): boolean {
+  return typeof v === 'string' && /^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s*$/.test(v);
+}
+
 function editedKind(edit: Edit | undefined): 'label' | 'other' | null {
   if (edit === undefined) return null;
   if ('formula' in edit) return 'other';
-  return typeof edit.value === 'string' ? 'label' : 'other';
+  return typeof edit.value === 'string' && !isNumericText(edit.value) ? 'label' : 'other';
 }
 
 /** One Warning per new direct reference to a blank cell, or to a label in arithmetic. */
@@ -53,7 +58,7 @@ export async function findBlankOrText(
         label = decided === 'label';
       } else if (node !== undefined) {
         blank = node.kind === 'empty';
-        label = node.kind === 'label';
+        label = node.kind === 'label' && !isNumericText(node.value);
       } else {
         blank = inBounds(t.row, t.col, ctx.sheetByLower.get(t.sheet.toLowerCase())?.usedRange ?? null);
         label = false;
