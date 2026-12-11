@@ -202,3 +202,15 @@ curl -sI https://souparno-nag.github.io/Cellar/relate/relate_bg.wasm
 | `/Cellar/relate/relate_bg.wasm` | HTTP 200 | `application/wasm` | 9506040 bytes |
 
 The wasm file is served as `application/wasm`, so streaming instantiation works and no fallback fix is needed. Manual task D (fresh Chrome profile, "Try the demo workbook") is still open, and deployment is not signed off.
+
+## Hand-check of 40 Enron findings (Manual task A, done by the agent)
+
+The owner delegated Manual task A. Kiro labelled the 40 rows of `eval/handcheck.csv` by reading each finding's formula, cached value and neighbouring cells with SheetJS. No spreadsheet application was used. The CSV stays git-ignored.
+
+| Label | Count | What |
+|---|---|---|
+| real problem | 1 | A rate of 0.5995 typed into 52 formulas (`repeated-constant`) |
+| deliberate pattern | 31 | 29 `reads-blank-or-text` on filled-down templates whose blank cells are unused rows or columns; 2 `repeated-constant` on `/12` (annual to monthly) |
+| Cellar mistake | 8 | 6 `reads-blank-or-text` where the "label" is a number stored as text, which Excel coerces; 1 `repeated-constant` on `*-1`, which the ignore list should drop like 1; 1 `hardcoded-in-formula-run` on a typed data column between difference columns |
+
+The sample is skewed: 30 of the 40 come from two versions of one workbook (`lynn_blair` 144 and 152), and 35 are `reads-blank-or-text`. One blank read (`Sheet1!AL35` reading `July!AE49`, a blank between two filled rows) is labelled deliberate but may be missing data. Not fixed: number-stored-as-text targets and `-1` in the constant ignore list.
