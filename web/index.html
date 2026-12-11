@@ -1,41 +1,97 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-radius="sharp">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="data:,">
-  <title>Cellar</title>
+  <meta name="description" content="Drop a workbook and trace any number to its inputs. Cellar runs in the browser on Relate WASM; nothing is uploaded.">
+  <meta name="theme-color" content="#eef0f3">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%231f2de6'/%3E%3Crect x='3' y='3' width='4' height='4' fill='%23fff'/%3E%3Crect x='9' y='9' width='4' height='4' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..500&display=swap" rel="stylesheet">
+  <title>Cellar: trace any spreadsheet number to its inputs</title>
 </head>
+<!-- Deal (design-taste-frontend): kind software (developer tool); palette cool-grey-cobalt, a cool off-white
+     ground like a spreadsheet's gridlines with one cobalt accent for "this is linked"; type Geist + Geist Mono;
+     radius sharp. An app page, so no hero photograph, scene or shader: the workbook is the subject. -->
 <body>
-  <h1>Cellar</h1>
-  <div id="drop">Drop an .xlsx or .xls file here</div>
-  <button id="demo" type="button">Try the demo workbook</button>
-  <div id="status" role="status"></div>
-  <div id="tabs"></div>
-  <div id="controls">
-    <span>Highlight:</span>
-    <label><input type="radio" name="mode" value="precedents"> Precedents</label>
-    <label><input type="radio" name="mode" value="dependents"> Dependents</label>
-    <label><input type="radio" name="mode" value="both" checked> Both</label>
-  </div>
-  <div id="detail">Click a cell to see what feeds it and what it feeds.</div>
-  <div id="layout">
-    <div id="grid"></div>
-    <aside id="smells">
-      <h2>Smells</h2>
-      <label><input type="checkbox" id="show-cypher"> Show the Cypher</label>
-      <div id="smells-list"></div>
-      <div id="smells-cypher" hidden></div>
-      <h2>Highlight</h2>
-      <div id="hop-cypher" hidden></div>
-      <h2>Graph</h2>
-      <div id="graph-note"></div>
-      <div id="graph"></div>
-      <div id="graph-cypher" hidden></div>
-    </aside>
-  </div>
-  <footer>
-    <p>Tested in Chrome. The engine is single-threaded.</p>
+  <a class="skip" href="#main">Skip to the workbook</a>
+  <header class="bar">
+    <div class="wrap bar-row">
+      <a class="mark" href="./" aria-label="Cellar home"><span class="mark-cells" aria-hidden="true"></span>Cellar</a>
+      <div id="status" role="status" aria-live="polite"></div>
+      <a class="bar-link" href="https://github.com/souparno-nag/Cellar">Source on GitHub</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section id="intro" class="wrap" aria-labelledby="intro-title">
+      <div class="intro-copy">
+        <p class="eyebrow">Spreadsheet formula graph on Relate</p>
+        <h1 id="intro-title">Trace any spreadsheet number back to its inputs.</h1>
+        <p class="lede">Drop a workbook and click a cell. Cellar builds its formula graph in this tab on Relate WASM, lights up what feeds it, and flags silent errors. Nothing is uploaded.</p>
+        <div class="actions">
+          <button id="demo" class="btn btn-primary" type="button">Try the demo workbook</button>
+          <label class="btn btn-ghost" for="file">Open a workbook</label>
+        </div>
+      </div>
+      <div id="drop" class="drop" tabindex="0" aria-label="Drop an .xlsx or .xls file here">
+        <span class="drop-grid" aria-hidden="true"></span>
+        <strong>Drop an .xlsx or .xls file</strong>
+        <span>Parsed and queried in your browser</span>
+      </div>
+      <ul class="facts">
+        <li><b>Trace and impact</b>Click a cell and its precedents and dependents light up on every sheet.</li>
+        <li><b>Six smell checks</b>Named Cypher queries catch a SUM that stops short or a typed plug.</li>
+        <li><b>Show the Cypher</b>Every panel can reveal the query that produced it, with timings.</li>
+      </ul>
+    </section>
+
+    <section id="workspace" class="wrap" aria-label="Workbook">
+      <div class="toolbar">
+        <div class="segmented" role="radiogroup" aria-label="Highlight">
+          <label><input type="radio" name="mode" value="precedents"><span>Precedents</span></label>
+          <label><input type="radio" name="mode" value="dependents"><span>Dependents</span></label>
+          <label><input type="radio" name="mode" value="both" checked><span>Both</span></label>
+        </div>
+        <label class="switch"><input type="checkbox" id="show-cypher"><span class="switch-track" aria-hidden="true"></span>Show the Cypher</label>
+        <span class="legend" aria-hidden="true">
+          <i class="sw sw-prec"></i>Precedent <i class="sw sw-dep"></i>Dependent <i class="sw sw-find"></i>Finding
+        </span>
+        <label class="btn btn-ghost btn-small" for="file">Open another workbook</label>
+      </div>
+
+      <div id="detail" class="formula-bar">Click a cell to see what feeds it and what it feeds.</div>
+
+      <div id="layout">
+        <div class="sheet">
+          <div id="tabs" class="tabs"></div>
+          <div id="grid"></div>
+        </div>
+        <aside id="smells" aria-label="Findings and graph">
+          <div class="panel">
+            <div class="panel-head"><h2>Findings</h2><span id="smells-count" class="count"></span></div>
+            <div id="smells-list"></div>
+            <div id="smells-cypher" class="cypher" hidden></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>Neighbourhood</h2></div>
+            <div id="graph-note" class="note"></div>
+            <div id="graph"></div>
+            <div id="graph-cypher" class="cypher" hidden></div>
+          </div>
+          <div class="panel" id="hop-panel">
+            <div class="panel-head"><h2>Highlight queries</h2></div>
+            <div id="hop-cypher" class="cypher" hidden></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+    <input id="file" type="file" accept=".xlsx,.xls" hidden>
+  </main>
+
+  <footer class="wrap foot">
+    <p>Tested in Chrome. The engine is single-threaded, so very large workbooks belong in the CLI.</p>
     <p>Nothing is uploaded.</p>
   </footer>
   <script type="module" src="./src/main.ts"></script>

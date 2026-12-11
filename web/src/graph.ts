@@ -3,16 +3,14 @@ import type { GraphData } from './worker.js';
 
 /** Fixed palette, indexed by sheet position (wraps around). */
 export const PALETTE = [
-  '#4e79a7',
-  '#f28e2b',
-  '#59a14f',
-  '#e15759',
-  '#76b7b2',
-  '#b07aa1',
-  '#edc948',
-  '#9c755f',
-  '#bab0ac',
-  '#ff9da7',
+  '#1f2de6',
+  '#0e7c6b',
+  '#c2730a',
+  '#c42b1c',
+  '#2a8ab8',
+  '#5d6470',
+  '#6b7d1a',
+  '#8a5a3b',
 ];
 
 export const sheetColour = (index: number): string => PALETTE[(index < 0 ? 0 : index) % PALETTE.length];
@@ -31,7 +29,7 @@ export function drawGraph(host: HTMLElement, data: GraphData, sheetNames: string
     },
   }));
   for (const r of data.rangeNodes) {
-    nodes.push({ data: { id: r, label: r, range: 1, colour: '#cccccc' } });
+    nodes.push({ data: { id: r, label: r, range: 1, colour: '#c3c8d1' } });
   }
   const ids = new Set(nodes.map((n) => String(n.data.id)));
   const seen = new Set<string>();
@@ -53,6 +51,8 @@ export function drawGraph(host: HTMLElement, data: GraphData, sheetNames: string
           'background-color': 'data(colour)',
           label: 'data(label)',
           'font-size': 9,
+          'font-family': 'Geist Mono, ui-monospace, monospace',
+          color: '#3d434d',
           'text-valign': 'bottom',
           'text-margin-y': 3,
           width: 16,
@@ -63,13 +63,13 @@ export function drawGraph(host: HTMLElement, data: GraphData, sheetNames: string
         selector: 'node[range = 1]',
         style: { shape: 'rectangle', width: 10, height: 6, 'font-size': 7, color: '#666' },
       },
-      { selector: 'node[root = 1]', style: { 'border-width': 3, 'border-color': '#222' } },
+      { selector: 'node[root = 1]', style: { 'border-width': 3, 'border-color': '#0b0c0e' } },
       {
         selector: 'edge',
         style: {
           width: 1,
-          'line-color': '#999',
-          'target-arrow-color': '#999',
+          'line-color': '#aab0bb',
+          'target-arrow-color': '#aab0bb',
           'target-arrow-shape': 'triangle',
           'curve-style': 'bezier',
         },

@@ -32,8 +32,15 @@ export function parseUsed(used: string | null): { r0: number; c0: number; r1: nu
   return { c0: colIndex(m[1]), r0: Number(m[2]) - 1, c1: colIndex(m[3]), r1: Number(m[4]) - 1 };
 }
 
-function show(v: GridCell['value']): string {
-  return v === null ? '' : String(v);
+const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+const wide = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const narrow = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 });
+/** Display text only: numbers are rounded for the grid; the cached value is kept in the tooltip and the formula bar. */
+function show(v: GridCell['value'], kind: string): string {
+  if (v === null) return '';
+  const n = typeof v === 'number' ? v : kind !== 'label' && /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(String(v)) ? Number(v) : NaN;
+  if (Number.isFinite(n)) return Number.isInteger(n) ? whole.format(n) : Math.abs(n) >= 1 ? wide.format(n) : narrow.format(n);
+  return String(v);
 }
 
 /** Paint selection and highlight classes on the cells currently in the table. */
@@ -87,8 +94,9 @@ export function renderGrid(host: HTMLElement, sheet: SheetData, findingIds: Set<
       td.dataset.id = id;
       if (cell) {
         td.className = cell.kind;
-        td.textContent = show(cell.value);
-        if (cell.formula !== null) td.title = `=${cell.formula}`;
+        td.textContent = show(cell.value, cell.kind);
+        const raw = cell.value === null ? '' : String(cell.value);
+        td.title = cell.formula !== null ? `=${cell.formula}\n${raw}` : raw;
       } else {
         td.className = 'empty';
       }

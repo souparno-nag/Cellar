@@ -4,7 +4,7 @@ import { applyHighlight, renderGrid, type SheetData } from './grid.js';
 import type { FromWorker, Hit, ToWorker } from './worker.js';
 import type { Finding } from '../../src/core/smells.js';
 import { SEVERITY_ORDER } from '../../src/core/smells.js';
-import { smellQueryTexts, edgeQueries } from './queries.js';
+import { smellQueryTexts, edgeQueries, smellQueries } from './queries.js';
 import { drawGraph, clearGraph } from './graph.js';
 import type { Snapshot } from './wasm-runner.js';
 
@@ -45,6 +45,9 @@ const graphHost = $('graph');
 const graphNote = $('graph-note');
 const graphCypher = $('graph-cypher');
 const showCypher = $<HTMLInputElement>('show-cypher');
+const smellsCount = $('smells-count');
+const fileInput = $<HTMLInputElement>('file');
+const smellTitle = new Map(smellQueries.map((q) => [q.name, q.title] as const));
 
 function setStatus(text: string, isError = false): void {
   status.textContent = text;
@@ -102,7 +105,7 @@ function showDetail(): void {
   const formula = cell?.formula != null ? `=${cell.formula}` : '(no formula)';
   const value = cell?.value == null ? '(blank)' : String(cell.value);
   const level = cell?.level == null ? '-' : String(cell.level);
-  detail.textContent = `${selectedId}  formula: ${formula}  value: ${value}  level: ${level}`;
+  detail.textContent = `${selectedId}   ${formula}   value ${value}   level ${level}`;
 }
 
 function drawSmells(): void {
@@ -110,17 +113,40 @@ function drawSmells(): void {
   const sorted = [...findings].sort(
     (a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity),
   );
-  if (sorted.length === 0) smellsList.textContent = 'No findings.';
+  smellsCount.textContent = sorted.length === 1 ? '1 finding' : `${sorted.length} findings`;
+  if (sorted.length === 0) {
+    const none = document.createElement('p');
+    none.className = 'empty-note';
+    none.textContent = 'No findings. That checks structure only, not whether the numbers are right.';
+    smellsList.appendChild(none);
+  }
   for (const f of sorted) {
     const row = document.createElement('div');
     row.className = `finding-row sev-${f.severity}`;
     row.dataset.cell = f.cell;
-    const head = document.createElement('div');
-    head.textContent = `${f.severity} · ${f.smell} · ${f.cell}`;
+    row.tabIndex = 0;
+    row.setAttribute('role', 'button');
+    const sev = document.createElement('span');
+    sev.className = 'sev';
+    sev.textContent = f.severity;
+    const title = document.createElement('div');
+    title.className = 'finding-title';
+    title.textContent = smellTitle.get(f.smell) || f.smell;
+    title.title = f.smell;
+    const cell = document.createElement('div');
+    cell.className = 'finding-cell';
+    cell.textContent = f.cell;
     const ev = document.createElement('code');
     ev.textContent = JSON.stringify(f.evidence);
-    row.append(head, ev);
+    ev.title = ev.textContent;
+    row.append(sev, title, cell, ev);
     row.onclick = () => selectFinding(f.cell);
+    row.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        selectFinding(f.cell);
+      }
+    };
     smellsList.appendChild(row);
   }
   drawCypher();
@@ -196,6 +222,7 @@ function selectFinding(id: string): void {
 }
 function select(id: string): void {
   selectedId = id;
+  smellsList.querySelectorAll<HTMLElement>('.finding-row').forEach((r) => r.classList.toggle('active', r.dataset.cell === id));
   lastPrecedents = [];
   lastDependents = [];
   clearGraph();
@@ -231,6 +258,7 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
   if (m.type === 'progress') {
     setStatus(m.total > 1 ? `${m.stage} ${m.done} of ${m.total}` : m.stage);
   } else if (m.type === 'loaded') {
+    document.body.dataset.state = 'loaded';
     sheets = m.sheets;
     selectedSheet = 0;
     findings = m.findings;
@@ -295,14 +323,29 @@ async function takeFile(file: File): Promise<void> {
   loadBytes(await file.arrayBuffer(), file.name);
 }
 
-drop.addEventListener('dragover', (e) => {
+// The whole page takes a dropped file, so a second workbook can be dropped onto the grid.
+document.addEventListener('dragover', (e) => {
   e.preventDefault();
   drop.classList.add('over');
 });
-drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-drop.addEventListener('drop', (e) => {
+document.addEventListener('dragleave', (e) => {
+  if (e.relatedTarget === null) drop.classList.remove('over');
+});
+document.addEventListener('drop', (e) => {
   e.preventDefault();
   drop.classList.remove('over');
   const f = e.dataTransfer?.files[0];
   if (f) void takeFile(f);
+});
+drop.addEventListener('click', () => fileInput.click());
+drop.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    fileInput.click();
+  }
+});
+fileInput.addEventListener('change', () => {
+  const f = fileInput.files?.[0];
+  if (f) void takeFile(f);
+  fileInput.value = '';
 });
