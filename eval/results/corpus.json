@@ -1,0 +1,977 @@
+{
+  "workbooks": 49,
+  "failed": 1,
+  "parse_coverage": 0.9917,
+  "share_with_finding": {
+    "circular-reference": 0,
+    "hardcoded-in-formula-run": 0.102,
+    "inconsistent-formula": 0.1837,
+    "range-stops-short": 0.2857,
+    "reads-blank-or-text": 0.2653,
+    "repeated-constant": 0.5918
+  },
+  "median_import_ms": 113,
+  "slowest_import_ms": 2150,
+  "slowest_file": "dutch_quigley_000_1_1.pst.199.xls",
+  "files": [
+    {
+      "file": "bill_williams_iii_000_1_1.pst.93.xls",
+      "sha256": "4e3b3cffa68ab1028f8d108ad28dc8039c3ffb397bf323ad807798fed4ae73a2",
+      "sheets": 1,
+      "cells": 1987,
+      "formulas": 1,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 0,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 0
+      },
+      "import_ms": 462
+    },
+    {
+      "file": "brad_mckay_000_1_1.pst.11.xls",
+      "sha256": "5bdd53691ca9427bba9c1486cee560b2c0fa1b15938dc9f474d52e402757a3b3",
+      "sheets": 16,
+      "cells": 164,
+      "formulas": 62,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 4,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 12,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 1
+      },
+      "import_ms": 76
+    },
+    {
+      "file": "cara_semperger_000_1_1.pst.40.xls",
+      "sha256": "d047f6af8e28d8f2ed094814baf3b844163285c41a23c24b37c6ac3cc13dd603",
+      "sheets": 2,
+      "cells": 197,
+      "formulas": 14,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 1,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 0
+      },
+      "import_ms": 56
+    },
+    {
+      "file": "dan_hyvl_000_1_1.pst.131.xls",
+      "sha256": "d043589cf7f3716b51056bbb6467ebbbfdd4ba2e8d90d350e6c3977b5bb56360",
+      "sheets": 2,
+      "cells": 1472,
+      "formulas": 2,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 0,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 0
+      },
+      "import_ms": 333
+    },
+    {
+      "file": "daren_farmer_000_1_1.pst.1198.xls",
+      "sha256": "1e46a480ebef2bcc32af6b63b5d89a1f6ef6da2a5fdc4005a9f8e85d178f79fc",
+      "sheets": 1,
+      "cells": 214,
+      "formulas": 15,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 15,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 0
+      },
+      "import_ms": 50
+    },
+    {
+      "file": "darrell_schoolcraft_000_1_1_1.pst.145.xls",
+      "sha256": "b879901cd0cbe17f727bdffc0273a97fa10ea914ddcc64bcd08c9a67e20e889f",
+      "sheets": 2,
+      "cells": 646,
+      "formulas": 0,
+      "parse_coverage": null,
+      "untraceable": {},
+      "longest_chain": 0,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 0
+      },
+      "import_ms": 159
+    },
+    {
+      "file": "darrell_schoolcraft_000_1_1_1.pst.147.xls",
+      "sha256": "3e5dae1043abe9850bec73b7d1b96aa072be437d8df5313b3b0c47d2144370aa",
+      "sheets": 2,
+      "cells": 572,
+      "formulas": 0,
+      "parse_coverage": null,
+      "untraceable": {},
+      "longest_chain": 0,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 0
+      },
+      "import_ms": 141
+    },
+    {
+      "file": "darrell_schoolcraft_000_1_1_1.pst.381.xls",
+      "sha256": "ab83a1fe58612aa5786084b6114fde75633ae2c06818e51a800bc196c948097e",
+      "sheets": 2,
+      "cells": 462,
+      "formulas": 0,
+      "parse_coverage": null,
+      "untraceable": {},
+      "longest_chain": 0,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 0
+      },
+      "import_ms": 97
+    },
+    {
+      "file": "darrell_schoolcraft_000_1_1_1.pst.429.xls",
+      "sha256": "bc80dfe2c79bd604bd3cbc36179a4b0b779937b5ea3d595e7c3d960d05f1f5cc",
+      "sheets": 2,
+      "cells": 180,
+      "formulas": 0,
+      "parse_coverage": null,
+      "untraceable": {},
+      "longest_chain": 0,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 0
+      },
+      "import_ms": 54
+    },
+    {
+      "file": "darrell_schoolcraft_000_1_1_1.pst.443.xls",
+      "sha256": "48e66a7b6d81e5f13f4668090bb51531782087d42be5893ac4f9d85d00b013b0",
+      "sheets": 2,
+      "cells": 570,
+      "formulas": 0,
+      "parse_coverage": null,
+      "untraceable": {},
+      "longest_chain": 0,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 0
+      },
+      "import_ms": 113
+    },
+    {
+      "file": "darrell_schoolcraft_000_1_1_1.pst.593.xls",
+      "sha256": "cd948e5702789207a88618ccdfb33359125658be8df190818ba4ff58e7cd51fd",
+      "sheets": 2,
+      "cells": 322,
+      "formulas": 0,
+      "parse_coverage": null,
+      "untraceable": {},
+      "longest_chain": 0,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 0
+      },
+      "import_ms": 72
+    },
+    {
+      "file": "darron_c_giron_002_1_1_1.pst.153.xls",
+      "sha256": "ed0ca5bd161b13da9cf9c1b14065f6e9700a546c9c2e471f8302b043da9c7f57",
+      "sheets": 16,
+      "cells": 977,
+      "formulas": 0,
+      "parse_coverage": null,
+      "untraceable": {},
+      "longest_chain": 0,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 0
+      },
+      "import_ms": 175
+    },
+    {
+      "file": "darron_c_giron_002_1_1_1.pst.165.xls",
+      "sha256": "914f4a7fddc06dd828d786558380a33f62685d284c0077499147fc3f3d146f6a",
+      "sheets": 1,
+      "cells": 351,
+      "formulas": 210,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 28,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 2,
+        "reads-blank-or-text": 67,
+        "repeated-constant": 6
+      },
+      "import_ms": 107
+    },
+    {
+      "file": "darron_c_giron_002_1_1_1.pst.199.xls",
+      "sha256": "16e456b75877327da782fa097be80d171925f4cd340253fe8ad1b82da26fbb17",
+      "sheets": 1,
+      "cells": 351,
+      "formulas": 210,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 28,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 2,
+        "reads-blank-or-text": 67,
+        "repeated-constant": 6
+      },
+      "import_ms": 102
+    },
+    {
+      "file": "dutch_quigley_000_1_1.pst.199.xls",
+      "sha256": "a15240978857e7e6e266923fb9a18271e1a3b7345dbbed095fd85cb242171bd2",
+      "sheets": 2,
+      "cells": 10992,
+      "formulas": 0,
+      "parse_coverage": null,
+      "untraceable": {},
+      "longest_chain": 0,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 0
+      },
+      "import_ms": 2150
+    },
+    {
+      "file": "gerald_nemec_000_1_1.pst.159.xls",
+      "sha256": "9ab4dbfb94ac0a27a300c22f3dc5050698f772a3017260f108f56b3dc6ac24c6",
+      "sheets": 5,
+      "cells": 446,
+      "formulas": 8,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 2,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 0
+      },
+      "import_ms": 87
+    },
+    {
+      "file": "jonathan_mckay_001_1_1.pst.114.xls",
+      "sha256": "d5da18b06502af33101455ca92a592ac2f4bc6b5837fb4dd019071cf690329a8",
+      "sheets": 3,
+      "cells": 506,
+      "formulas": 0,
+      "parse_coverage": null,
+      "untraceable": {},
+      "longest_chain": 0,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 0
+      },
+      "import_ms": 98
+    },
+    {
+      "file": "kevin_hyatt_000_1_1.pst.24.xls",
+      "sha256": "68458f891aac5a6942ea7109f2bf3e520670c77ca76584d7569c6ac560ef86fc",
+      "sheets": 2,
+      "cells": 169,
+      "formulas": 37,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 5,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 2
+      },
+      "import_ms": 46
+    },
+    {
+      "file": "kimberly_watson_000_1_1.pst.27.xls",
+      "sha256": "e0ed9462694edd6f0f061079462ccf3c2af0e5631d4b15b5bcc70401b536c36a",
+      "sheets": 2,
+      "cells": 858,
+      "formulas": 18,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 1,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 1,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 0
+      },
+      "import_ms": 225
+    },
+    {
+      "file": "kimberly_watson_000_1_1.pst.70.xls",
+      "sha256": "1a658e5b9a7c6ac5d2b74f4ced15a1430bae3e6e3d557a972512c1aa8731163f",
+      "sheets": 2,
+      "cells": 6819,
+      "formulas": 368,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 1,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 15,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 2
+      },
+      "import_ms": 1756
+    },
+    {
+      "file": "lisa_gang_000_1_1.pst.156.xls",
+      "sha256": "a9630c0fe24da71af0d2a4b3cc573bb25dcf4c206175fcdf6989493e34f36047",
+      "sheets": 1,
+      "cells": 116,
+      "formulas": 15,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 7,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 1
+      },
+      "import_ms": 55
+    },
+    {
+      "file": "lisa_gang_000_1_1.pst.196.xls",
+      "sha256": "761cbd7804a871970ddfd13d91fbe8dbe9fb19c4add45108ca9d29917042d871",
+      "sheets": 1,
+      "cells": 116,
+      "formulas": 15,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 7,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 1
+      },
+      "import_ms": 35
+    },
+    {
+      "file": "lisa_gang_000_1_1.pst.280.xls",
+      "sha256": "0402ff341098422b3684ae1ca5ca4e2447ed39b9be0c6953dc8ed6b56478efeb",
+      "sheets": 1,
+      "cells": 140,
+      "formulas": 15,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 7,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 1
+      },
+      "import_ms": 43
+    },
+    {
+      "file": "lisa_gang_000_1_1.pst.287.xls",
+      "sha256": "51c4d0710acbbb4485ea5d02e62d7679f63dc3d5f127944f3421184427d9431c",
+      "sheets": 1,
+      "cells": 116,
+      "formulas": 15,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 7,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 1
+      },
+      "import_ms": 51
+    },
+    {
+      "file": "lisa_gang_000_1_1.pst.292.xls",
+      "sha256": "bcd84b7111b76704439392f2ea400b175c00d1bee775c75c9beab7b8ac317f86",
+      "sheets": 1,
+      "cells": 116,
+      "formulas": 15,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 7,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 1
+      },
+      "import_ms": 36
+    },
+    {
+      "file": "lisa_gang_000_1_1.pst.312.xls",
+      "sha256": "4bd8ab4deb1a154b089d4c4748c1e75673123cceddba6dd38ac45d180a114c32",
+      "sheets": 1,
+      "cells": 134,
+      "formulas": 15,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 7,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 1
+      },
+      "import_ms": 38
+    },
+    {
+      "file": "lisa_gang_000_1_1.pst.327.xls",
+      "sha256": "c7d79ccd01723bb84492f773ba826f2930f3b3254421b43519960076133695ff",
+      "sheets": 1,
+      "cells": 110,
+      "formulas": 15,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 7,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 1
+      },
+      "import_ms": 33
+    },
+    {
+      "file": "lynn_blair_000_1_1.pst.144.xls",
+      "sha256": "34c7c8df1a34fc1a8bc864442373515baaf0778a98c3a150c99d3a4cace47509",
+      "sheets": 5,
+      "cells": 4795,
+      "formulas": 1382,
+      "parse_coverage": 0.9776,
+      "untraceable": {
+        "broken-ref": 31
+      },
+      "longest_chain": 9,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 9,
+        "inconsistent-formula": 2,
+        "range-stops-short": 3,
+        "reads-blank-or-text": 742,
+        "repeated-constant": 2
+      },
+      "import_ms": 1219
+    },
+    {
+      "file": "lynn_blair_000_1_1.pst.152.xls",
+      "sha256": "c5b4646ccfb25ebed1f918574667359f2b1da49bdf8f176ae3dcf72a67041ab2",
+      "sheets": 5,
+      "cells": 7202,
+      "formulas": 1398,
+      "parse_coverage": 0.9843,
+      "untraceable": {
+        "broken-ref": 22
+      },
+      "longest_chain": 9,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 34,
+        "inconsistent-formula": 2,
+        "range-stops-short": 5,
+        "reads-blank-or-text": 212,
+        "repeated-constant": 2
+      },
+      "import_ms": 1790
+    },
+    {
+      "file": "lynn_blair_000_1_1.pst.158.xls",
+      "sha256": "fe0748ce1578c6ff82d231e080152c9ab253e429d7177a80c74ff53e8b5dcec5",
+      "sheets": 1,
+      "cells": 113,
+      "formulas": 12,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 1,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 0
+      },
+      "import_ms": 25
+    },
+    {
+      "file": "marie_heard_000_1_1.pst.35.xls",
+      "sha256": "25374d6a5f9c0b8ecab76e73d1a4e9f395fec7c6edabddbcdd49366e36f593be",
+      "sheets": 4,
+      "cells": 259,
+      "formulas": 24,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 2,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 0
+      },
+      "import_ms": 51
+    },
+    {
+      "file": "richard_ring_000_1_1.pst.90.xls",
+      "sha256": "fff03faedf36dc26243aa351423932209c291eddb1b050870a545553e6677b8a",
+      "sheets": 1,
+      "cells": 116,
+      "formulas": 15,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 7,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 1
+      },
+      "import_ms": 29
+    },
+    {
+      "file": "sara_shackleton_000_1_1_1.pst.54.xls",
+      "sha256": "b14c67f2d1b35d4ff218752257d9f0be018e4070e92b367448abfd6e572ac8d5",
+      "sheets": 4,
+      "cells": 252,
+      "formulas": 24,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 2,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 0
+      },
+      "import_ms": 59
+    },
+    {
+      "file": "sara_shackleton_001_1_1.pst.346.xls",
+      "sha256": "77f1f57e2659c4e6fe51116391092f16d197a9a4e5736a0556e95f0b52aeef05",
+      "sheets": 4,
+      "cells": 253,
+      "formulas": 24,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 2,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 0
+      },
+      "import_ms": 91
+    },
+    {
+      "file": "scott_neal_000_1_1.pst.1000.xls",
+      "sha256": "39aefdeaa859d9f8247a5153599098eed4362c9650d936ef778b9e900653a403",
+      "sheets": 3,
+      "cells": 1581,
+      "formulas": 430,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 7,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 4
+      },
+      "import_ms": 456
+    },
+    {
+      "file": "scott_neal_000_1_1.pst.685.xls",
+      "sha256": "40ac08f537a5e70dcb4b26d051ee9b77ec27974b7f23d52ed4555090aacf62f3",
+      "sheets": 2,
+      "cells": 2051,
+      "formulas": 598,
+      "parse_coverage": 0.9933,
+      "untraceable": {
+        "broken-ref": 4
+      },
+      "longest_chain": 7,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 1,
+        "range-stops-short": 2,
+        "reads-blank-or-text": 10,
+        "repeated-constant": 5
+      },
+      "import_ms": 494
+    },
+    {
+      "file": "scott_neal_000_1_1.pst.694.xls",
+      "sha256": "f0d631382a2fac0994ed419fc7feea06444c9097eb6797543505159a7b1a52ca",
+      "sheets": 2,
+      "cells": 2035,
+      "formulas": 589,
+      "parse_coverage": 0.9932,
+      "untraceable": {
+        "broken-ref": 4
+      },
+      "longest_chain": 7,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 1,
+        "range-stops-short": 2,
+        "reads-blank-or-text": 10,
+        "repeated-constant": 5
+      },
+      "import_ms": 509
+    },
+    {
+      "file": "scott_neal_000_1_1.pst.695.xls",
+      "sha256": "af3ead71fe3504bcacc81cef7685fb1a99c53340d82bc0e5c0ae4732a8550bab",
+      "sheets": 2,
+      "cells": 2036,
+      "formulas": 589,
+      "parse_coverage": 0.9932,
+      "untraceable": {
+        "broken-ref": 4
+      },
+      "longest_chain": 7,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 1,
+        "range-stops-short": 2,
+        "reads-blank-or-text": 10,
+        "repeated-constant": 5
+      },
+      "import_ms": 501
+    },
+    {
+      "file": "scott_neal_000_1_1.pst.708.xls",
+      "sha256": "76f5ee17a9a39b1923004739b6adf979ebd5875ce722de804192b9545423934c",
+      "sheets": 2,
+      "cells": 2022,
+      "formulas": 568,
+      "parse_coverage": 0.993,
+      "untraceable": {
+        "broken-ref": 4
+      },
+      "longest_chain": 6,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 1,
+        "reads-blank-or-text": 10,
+        "repeated-constant": 6
+      },
+      "import_ms": 509
+    },
+    {
+      "file": "scott_neal_000_1_1.pst.752.xls",
+      "sha256": "aea50820283432a46cdb49b94e39de53c648e33691a4d760a4ca8aae128a432f",
+      "sheets": 2,
+      "cells": 2022,
+      "formulas": 568,
+      "parse_coverage": 0.993,
+      "untraceable": {
+        "broken-ref": 4
+      },
+      "longest_chain": 6,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 1,
+        "reads-blank-or-text": 10,
+        "repeated-constant": 6
+      },
+      "import_ms": 499
+    },
+    {
+      "file": "scott_neal_000_1_1.pst.827.xls",
+      "sha256": "86b8f2ac77f143b3a145b5171f9252fa560ef539534980b81697ebf78a9a28f2",
+      "sheets": 2,
+      "cells": 2059,
+      "formulas": 599,
+      "parse_coverage": 0.9933,
+      "untraceable": {
+        "broken-ref": 4
+      },
+      "longest_chain": 7,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 1,
+        "range-stops-short": 2,
+        "reads-blank-or-text": 10,
+        "repeated-constant": 5
+      },
+      "import_ms": 520
+    },
+    {
+      "file": "scott_neal_000_1_1.pst.832.xls",
+      "sha256": "d58deffd3e6ff8054917b4b3e8ec6e4e2ae3437840ff0028460e9906718ecc4a",
+      "sheets": 2,
+      "cells": 2022,
+      "formulas": 571,
+      "parse_coverage": 0.993,
+      "untraceable": {
+        "broken-ref": 4
+      },
+      "longest_chain": 6,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 1,
+        "range-stops-short": 2,
+        "reads-blank-or-text": 10,
+        "repeated-constant": 5
+      },
+      "import_ms": 538
+    },
+    {
+      "file": "scott_neal_000_1_1.pst.943.xls",
+      "sha256": "725bdacc632e460e86e30c86181b237b52c8426c8bc6494735f2504f4fe5dc8f",
+      "sheets": 3,
+      "cells": 1641,
+      "formulas": 471,
+      "parse_coverage": 0.9979,
+      "untraceable": {
+        "broken-ref": 1
+      },
+      "longest_chain": 7,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 4
+      },
+      "import_ms": 413
+    },
+    {
+      "file": "scott_neal_000_1_1.pst.978.xls",
+      "sha256": "0ac2c7c136f1d1af8a52c15dcc2d5b67cb2e40bd6a06d4d06e7cba7de9738385",
+      "sheets": 3,
+      "cells": 1592,
+      "formulas": 432,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 7,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 4
+      },
+      "import_ms": 398
+    },
+    {
+      "file": "scott_neal_000_1_1.pst.998.xls",
+      "sha256": "c8a86c4e32e46b5c62fc7302f1a31a941a0ecd79c0843fbe58d5a4686741ad97",
+      "sheets": 3,
+      "cells": 1581,
+      "formulas": 430,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 7,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 4
+      },
+      "import_ms": 402
+    },
+    {
+      "file": "shelley_corman_000_1_1.pst.57.xls",
+      "sha256": "8412dbdc33af35f13a746f357fc4234b74e0ea5c8e354e0cd139a62f249ac895",
+      "sheets": 1,
+      "cells": 1139,
+      "formulas": 108,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 1,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 18,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 2
+      },
+      "import_ms": 321
+    },
+    {
+      "file": "theresa_staab_000_1_1.pst.149.xls",
+      "sha256": "08527ac9270077115021f8b22f18e14b99e33cc310ea95c275cbdef94378c5eb",
+      "sheets": 2,
+      "cells": 652,
+      "formulas": 311,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 8,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 2,
+        "inconsistent-formula": 0,
+        "range-stops-short": 8,
+        "reads-blank-or-text": 13,
+        "repeated-constant": 4
+      },
+      "import_ms": 191
+    },
+    {
+      "file": "theresa_staab_000_1_1.pst.156.xls",
+      "sha256": "5186a312db22c323ab2e5447617c16934483bd9ae448b680087a3478937239ee",
+      "sheets": 5,
+      "cells": 909,
+      "formulas": 369,
+      "parse_coverage": 0.9837,
+      "untraceable": {
+        "broken-ref": 6
+      },
+      "longest_chain": 16,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 2,
+        "range-stops-short": 8,
+        "reads-blank-or-text": 10,
+        "repeated-constant": 2
+      },
+      "import_ms": 271
+    },
+    {
+      "file": "tracy_geaccone_000_1_1.pst.210.xls",
+      "sha256": "5f4bff7bdf46b239da77fbd54f8e16db5fe315f9fd4b577754d76aaa5bdd3e4c",
+      "sheets": 1,
+      "cells": 22,
+      "formulas": 3,
+      "parse_coverage": 1,
+      "untraceable": {},
+      "longest_chain": 1,
+      "findings": {
+        "circular-reference": 0,
+        "hardcoded-in-formula-run": 0,
+        "inconsistent-formula": 0,
+        "range-stops-short": 0,
+        "reads-blank-or-text": 0,
+        "repeated-constant": 0
+      },
+      "import_ms": 15
+    }
+  ],
+  "failures": [
+    {
+      "file": "benjamin_rogers_000_1_1.pst.72.xls",
+      "error": "Cannot parse workbook \"benjamin_rogers_000_1_1.pst.72.xls\": not an .xlsx or .xls file (unrecognized signature)"
+    }
+  ]
+}

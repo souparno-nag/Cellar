@@ -163,3 +163,12 @@ Run by Kiro on the owner's behalf on 2026-12-10, not by the owner. A scripted MC
 - `preflight_edit Assumptions!B3 := 5`: verdict `review`, 122 cells change, max 6 steps, `plug-will-not-update` on `Revenue!C20`. `Costs!E20` is correctly absent from the outputs, because the plug cuts its chain to the edit.
 - Not checked: that an LLM agent shows the warnings to the user before writing (Req 23.3). A script has no such behaviour. The tool description instructs it, but the behaviour of a real agent was not observed.
 - Minor: the plug warning appears twice, once for each formula neighbour (`Revenue!C19` and `Revenue!C21`). Not fixed.
+
+## Corpus run
+`node dist/cli/index.js stats data/enron` on 2026-12-10, output in `eval/results/corpus.json` (file names and SHA-256 only, no cell contents). Not the 15-workbook cut.
+- `data/enron/` holds 50 files. 10 are older gate files with formulas=0 (not deleted, so the run covers the whole directory as the task says): 9 of them import with 0 formulas and 1 fails.
+- Workbooks imported: 49. Failed: 1 (`benjamin_rogers_000_1_1.pst.72.xls`, unrecognized file signature).
+- Overall Parse_Coverage: 99.17%.
+- Import time: median 113 ms, slowest 2150 ms (`dutch_quigley_000_1_1.pst.199.xls`).
+- Share of workbooks with at least one Finding: repeated-constant 59.2%, range-stops-short 28.6%, reads-blank-or-text 26.5%, inconsistent-formula 18.4%, hardcoded-in-formula-run 10.2%, circular-reference 0%. The shares are over 49 workbooks, 9 of which have no formulas.
+- `git log --all --name-only` shows no `data/` path and no `.xls` file in history.
