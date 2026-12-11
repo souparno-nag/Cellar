@@ -186,3 +186,16 @@ Run by Kiro on the owner's behalf on 2026-12-10, not by the owner. A scripted MC
 - `npm test` total: 29.1 s wall clock (77 tests in 10 files, all passing). Before this test the suite ran in under 2 s, so the test accounts for nearly all of the time.
 ## WASM spike history
 - `web/spike.ts` (the WASM spike worker) was deleted in task 7.2 of the Surfaces spec. The Vite page replaces it and `web/index.html` is no longer the spike page. The file stays in git history.
+
+## Deployment check
+
+Status: **pending Manual task C.** On the check date, `https://souparno-nag.github.io/Cellar/` and `https://souparno-nag.github.io/Cellar/relate/relate_bg.wasm` both returned HTTP 404 from GitHub.com, so GitHub Pages is not yet enabled with the Actions source, or the workflow has not deployed. No Content-Type result is recorded because none was observed.
+
+Commands to run once Manual task C is done and the workflow has succeeded:
+
+```
+curl -sI https://souparno-nag.github.io/Cellar/
+curl -sI https://souparno-nag.github.io/Cellar/relate/relate_bg.wasm | grep -i content-type
+```
+
+Expected: the page returns 200, and the wasm file's content-type is `application/wasm`. If it is not, record the observed type, the console warning and the slower fallback load here. Manual task D (fresh Chrome profile, "Try the demo workbook") is still open, and deployment is not signed off.
