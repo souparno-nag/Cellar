@@ -172,3 +172,12 @@ Run by Kiro on the owner's behalf on 2026-12-10, not by the owner. A scripted MC
 - Import time: median 113 ms, slowest 2150 ms (`dutch_quigley_000_1_1.pst.199.xls`).
 - Share of workbooks with at least one Finding: repeated-constant 59.2%, range-stops-short 28.6%, reads-blank-or-text 26.5%, inconsistent-formula 18.4%, hardcoded-in-formula-run 10.2%, circular-reference 0%. The shares are over 49 workbooks, 9 of which have no formulas.
 - `git log --all --name-only` shows no `data/` path and no `.xls` file in history.
+
+## Evaluation run
+
+- Command: `npm run eval -- --seed 42`, run on 2026-12-11. Two runs gave byte-identical `eval/results/injection.json` (`cmp`). The file holds no timestamp and no absolute path, and `grep` finds no `Math.random`, `new Date` or `Date.now` in `src/eval/`.
+- Bases: 14 (lemonade-clean.xlsx and 13 Enron files that parse, have 20 to 1,500 formulas and no untraceable formula). Mutants per Operator: 142, 226, 186, 70, 162, 212 (truncate-range, formula-to-value, off-by-one-ref, bury-constant, ref-to-blank, add-cycle). No Mutant failed.
+- Run time: 6 min 45 s wall clock. Peak resident memory: 1.32 GB.
+- Memory over 100 `:memory:` loads of lemonade-clean.xlsx: resident memory went from 65 MB to 830 MB (about 7 MB per load) with no collection, and to 200 MB after a forced collection. The stores are reclaimed, but V8 does not collect them on its own because the memory is native. `runEval` forces a collection every 10 Mutants (`--expose-gc` set at run time through `node:v8`), so the one-Base-per-child-process fallback was not built.
+- Results: recall 33.1% (range stops short), 100.0% (hard-coded value), 94.1% (inconsistent formula), 100.0% (repeated constant), 100.0% (reads blank or text), 100.0% (circular reference). Precision of new findings: 68.6%, 93.4%, 100.0%, 63.2%, 100.0%, 100.0%. The low recall for range stops short is a real finding of the run and is not tuned away here.
+- `bury-constant` writes a negative input as `(-5)`, so `B1-A1` becomes `B1-(-5)` and never `B1--5`.

@@ -13,6 +13,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "eval": "npm run build && node dist/eval/run.js",
     "test": "vitest run"
   },
   "dependencies": {

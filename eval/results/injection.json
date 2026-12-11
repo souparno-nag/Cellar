@@ -1,0 +1,82 @@
+{
+  "seed": 42,
+  "bases": [
+    "brad_mckay_000_1_1.pst.11.xls",
+    "darron_c_giron_002_1_1_1.pst.165.xls",
+    "darron_c_giron_002_1_1_1.pst.199.xls",
+    "kevin_hyatt_000_1_1.pst.24.xls",
+    "kimberly_watson_000_1_1.pst.70.xls",
+    "lemonade-clean.xlsx",
+    "marie_heard_000_1_1.pst.35.xls",
+    "sara_shackleton_000_1_1_1.pst.54.xls",
+    "sara_shackleton_001_1_1.pst.346.xls",
+    "scott_neal_000_1_1.pst.1000.xls",
+    "scott_neal_000_1_1.pst.978.xls",
+    "scott_neal_000_1_1.pst.998.xls",
+    "shelley_corman_000_1_1.pst.57.xls",
+    "theresa_staab_000_1_1.pst.149.xls"
+  ],
+  "operators": [
+    {
+      "operator": "truncate-range",
+      "expected_smell": "range-stops-short",
+      "mutants": 142,
+      "detected": 47,
+      "recall": 0.331,
+      "new_findings": 121,
+      "on_site": 83,
+      "precision": 0.686
+    },
+    {
+      "operator": "formula-to-value",
+      "expected_smell": "hardcoded-in-formula-run",
+      "mutants": 226,
+      "detected": 226,
+      "recall": 1,
+      "new_findings": 242,
+      "on_site": 226,
+      "precision": 0.9339
+    },
+    {
+      "operator": "off-by-one-ref",
+      "expected_smell": "inconsistent-formula",
+      "mutants": 186,
+      "detected": 175,
+      "recall": 0.9409,
+      "new_findings": 187,
+      "on_site": 187,
+      "precision": 1
+    },
+    {
+      "operator": "bury-constant",
+      "expected_smell": "repeated-constant",
+      "mutants": 70,
+      "detected": 70,
+      "recall": 1,
+      "new_findings": 163,
+      "on_site": 103,
+      "precision": 0.6319
+    },
+    {
+      "operator": "ref-to-blank",
+      "expected_smell": "reads-blank-or-text",
+      "mutants": 162,
+      "detected": 162,
+      "recall": 1,
+      "new_findings": 244,
+      "on_site": 244,
+      "precision": 1
+    },
+    {
+      "operator": "add-cycle",
+      "expected_smell": "circular-reference",
+      "mutants": 212,
+      "detected": 212,
+      "recall": 1,
+      "new_findings": 212,
+      "on_site": 212,
+      "precision": 1
+    }
+  ],
+  "failures": []
+}

@@ -305,7 +305,8 @@ const buryConstant: Operator = {
   apply(wb, base, site) {
     const input = requireCell(base, site.id);
     if (typeof input.value !== 'number') throw new Error(`input is not numeric: ${site.id}`);
-    const text = String(input.value);
+    // A negative literal is parenthesised so `B1-A1` becomes `B1-(-5)`, never `B1--5`.
+    const text = input.value < 0 ? `(${input.value})` : String(input.value);
     const edited: string[] = [];
     for (const rid of bareReaders(base, input).slice(0, 6)) {
       const r = requireCell(base, rid);
