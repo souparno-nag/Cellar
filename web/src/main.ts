@@ -4,7 +4,8 @@ import { applyHighlight, renderGrid, type SheetData } from './grid.js';
 import type { FromWorker, Hit, ToWorker } from './worker.js';
 import type { Finding } from '../../src/core/smells.js';
 import { SEVERITY_ORDER } from '../../src/core/smells.js';
-import { smellQueryTexts } from './queries.js';
+import { smellQueryTexts, edgeQueries } from './queries.js';
+import { drawGraph, clearGraph } from './graph.js';
 import type { Snapshot } from './wasm-runner.js';
 
 const $ = <T extends HTMLElement>(id: string): T => {
@@ -40,6 +41,9 @@ let hopMeter: Snapshot | null = null;
 const smellsList = $('smells-list');
 const smellsCypher = $('smells-cypher');
 const hopCypher = $('hop-cypher');
+const graphHost = $('graph');
+const graphNote = $('graph-note');
+const graphCypher = $('graph-cypher');
 const showCypher = $<HTMLInputElement>('show-cypher');
 
 function setStatus(text: string, isError = false): void {
@@ -138,6 +142,30 @@ function drawCypher(): void {
       smellsCypher.appendChild(pre);
     }
   }
+  graphCypher.hidden = !on || !hopMeter;
+  graphCypher.replaceChildren();
+  if (on && hopMeter) {
+    const gnote = document.createElement('p');
+    gnote.textContent =
+      'These traversals run in TypeScript: one hop query per level, repeated until no new cells appear.';
+    const gcount = document.createElement('p');
+    gcount.textContent = `${hopMeter.queries} queries, ${hopMeter.ms} ms on Relate WASM`;
+    graphCypher.append(gnote, gcount);
+    const edgeStatements = new Set([edgeQueries.direct.statement, edgeQueries.range.statement]);
+    for (const st of hopMeter.statements) {
+      if (edgeStatements.has(st)) continue;
+      const pre = document.createElement('pre');
+      pre.textContent = st;
+      graphCypher.appendChild(pre);
+    }
+    for (const q of [edgeQueries.direct, edgeQueries.range]) {
+      const label = document.createElement('p');
+      label.textContent = `edges: ${q.file}`;
+      const pre = document.createElement('pre');
+      pre.textContent = q.raw;
+      graphCypher.append(label, pre);
+    }
+  }
   if (on && hopMeter) {
     const note = document.createElement('p');
     note.textContent =
@@ -170,6 +198,8 @@ function select(id: string): void {
   selectedId = id;
   lastPrecedents = [];
   lastDependents = [];
+  clearGraph();
+  graphNote.textContent = '';
   showDetail();
   paint();
   drawTabs();
@@ -206,6 +236,8 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     findings = m.findings;
     smellMeter = m.smellMeter;
     hopMeter = null;
+    clearGraph();
+    graphNote.textContent = '';
     findingIds = new Set(m.findings.map((f) => f.cell));
     selectedId = null;
     lastPrecedents = [];
@@ -222,6 +254,11 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     lastPrecedents = m.precedents;
     lastDependents = m.dependents;
     hopMeter = m.meter;
+    graphNote.textContent = drawGraph(
+      graphHost,
+      m.graph,
+      sheets.map((x) => x.name),
+    );
     drawCypher();
     drawTabs();
     paint();

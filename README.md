@@ -84,7 +84,7 @@ Speed: `import` takes 0.39 s on a small workbook and 2.49 s on a 7,202-cell one.
 
 ## Tools, data and AI use
 
-Tools: [Relate](https://relatedb.ai/docs/), [SheetJS](https://sheetjs.com/), the [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk), [Vite](https://vite.dev/).
+Tools: [Relate](https://relatedb.ai/docs/), [SheetJS](https://sheetjs.com/), the [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk), [Vite](https://vite.dev/), [Cytoscape.js](https://js.cytoscape.org/).
 
 Data and prior work: the Enron spreadsheets by Hermans and Murphy-Hill ([corpus](https://github.com/SheetJS/enron_xls)); the smell catalogue of Hermans, Pinzger and van Deursen; [ExceLint](https://github.com/excelint/excelint). Enron data appears here only as aggregate numbers.
 

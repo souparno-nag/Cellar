@@ -33,3 +33,5 @@ table.grid td.finding.selected { outline-color: #d00; }
 .finding-row code { display: block; font-size: 12px; color: #555; word-break: break-all; }
 .sev-high > div { color: #b00020; font-weight: 600; }
 #smells pre { font-size: 11px; background: #f6f6f6; padding: 6px; overflow: auto; white-space: pre-wrap; }
+#graph { width: 100%; height: 320px; border: 1px solid #ddd; }
+#graph-note { color: #666; min-height: 1.2em; }
