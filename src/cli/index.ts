@@ -9,6 +9,15 @@ import { formatHandcheck, formatStats, runHandcheckCommand, runStatsCommand } fr
 import { formatFindings, runSmellsCommand } from './smells.js';
 import { formatTrace, runTrace } from './trace.js';
 
+/**
+ * Exit once standard output has been flushed. process.exit() right after
+ * console.log() truncates piped output at 64 KiB, because pipe writes are async.
+ */
+function exitAfterFlush(code: number): void {
+  process.stdout.write('', () => process.exit(code));
+}
+
+
 const program = new Command();
 program.name('cellar').description('Turn a spreadsheet into a graph you can trace and query.');
 
@@ -21,7 +30,7 @@ program
       const summary = await runImport(file, opts.output);
       console.log(formatSummary(summary));
       // The Relate client has no close method; exit explicitly to release the store.
-      process.exit(0);
+      exitAfterFlush(0);
     } catch (e) {
       if (e instanceof ImportError) {
         console.error(e.stage === 'input' ? `Error: ${e.message}` : `Import failed at stage "${e.stage}": ${e.message}`);
@@ -39,7 +48,7 @@ program
     try {
       const rows = await runTrace(store, cellId);
       console.log(formatTrace(rows));
-      process.exit(0);
+      exitAfterFlush(0);
     } catch (e) {
       console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);
       process.exit(1);
@@ -53,7 +62,7 @@ program
     try {
       const rows = await runImpact(store, cellIds);
       console.log(formatImpact(rows));
-      process.exit(0);
+      exitAfterFlush(0);
     } catch (e) {
       console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);
       process.exit(1);
@@ -67,7 +76,7 @@ program
     try {
       const rows = await runQuery(store, cypher);
       console.log(formatQuery(rows));
-      process.exit(0);
+      exitAfterFlush(0);
     } catch (e) {
       console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);
       process.exit(1);
@@ -83,7 +92,7 @@ program
     try {
       const findings = await runSmellsCommand(store, opts.only);
       console.log(formatFindings(findings, opts.json === true));
-      process.exit(0);
+      exitAfterFlush(0);
     } catch (e) {
       console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);
       process.exit(1);
@@ -101,7 +110,7 @@ program
     try {
       const report = await runPreflightCommand(store, opts);
       console.log(JSON.stringify(report, null, 2));
-      process.exit(0);
+      exitAfterFlush(0);
     } catch (e) {
       console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);
       process.exit(1);
@@ -125,7 +134,7 @@ program
   .action(async (dir: string) => {
     try {
       console.log(formatStats(await runStatsCommand(dir)));
-      process.exit(0);
+      exitAfterFlush(0);
     } catch (e) {
       console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);
       process.exit(1);
@@ -144,7 +153,7 @@ program
         throw new Error('--seed and --count must be integers, and --count at least 1');
       }
       console.log(formatHandcheck(await runHandcheckCommand(dir, seed, count), count));
-      process.exit(0);
+      exitAfterFlush(0);
     } catch (e) {
       console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);
       process.exit(1);
