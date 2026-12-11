@@ -1,4 +1,4 @@
-/** Seeded pseudo-random numbers. No Math.random and no Date, so every run is reproducible. */
+/** Seeded pseudo-random numbers. Nothing here reads ambient randomness or the clock, so every run is reproducible. */
 export interface Rng {
   /** Float in [0, 1). */
   next(): number;
