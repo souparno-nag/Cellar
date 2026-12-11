@@ -1,0 +1,45 @@
+# Enron corpus sample: SheetJS/enron_xls, nuix/*.xls, 10-300 KB, random files with formulas above 0.
+# Files live in data/enron/ (not committed). Re-fetch a file from https://raw.githubusercontent.com/SheetJS/enron_xls/master/<source_path> and check its SHA-256.
+# source_path	sha256	status
+# Batch fetched 2026-12-11T04:24:14Z by scripts/fetch-enron-corpus.sh
+nuix/darron_c_giron_002_1_1_1.pst.199.xls	16e456b75877327da782fa097be80d171925f4cd340253fe8ad1b82da26fbb17	ok; formulas=210; parse_coverage=100.0%
+nuix/darrell_schoolcraft_000_1_1_1.pst.338.xls	eb9b1c7be47b675a1aa594a942db2debf7fc77f9e0959e4240d12641b06901db	skipped; formulas=0
+nuix/darrell_schoolcraft_000_1_1_1.pst.442.xls	fe1d4e95f3277a4fb300023a898f4773113bf4b800e352e53c392315cf5ff1ba	skipped; formulas=0
+nuix/kevin_hyatt_000_1_1.pst.24.xls	68458f891aac5a6942ea7109f2bf3e520670c77ca76584d7569c6ac560ef86fc	ok; formulas=37; parse_coverage=100.0%
+nuix/scott_neal_000_1_1.pst.943.xls	725bdacc632e460e86e30c86181b237b52c8426c8bc6494735f2504f4fe5dc8f	ok; formulas=471; parse_coverage=99.8%
+nuix/darrell_schoolcraft_000_1_1_1.pst.395.xls	01ba4792c1c4f66ef67aabf6289cad7146dc5bc3861dcba7b6f5beae2a53a41f	skipped; formulas=0
+nuix/darrell_schoolcraft_000_1_1_1.pst.526.xls	99c28c1d3ef93c858065999cfd03d468cd4d70192f33cd8f00700416b8b6cd69	skipped; formulas=0
+nuix/richard_ring_000_1_1.pst.90.xls	fff03faedf36dc26243aa351423932209c291eddb1b050870a545553e6677b8a	ok; formulas=15; parse_coverage=100.0%
+nuix/tracy_geaccone_000_1_1.pst.210.xls	5f4bff7bdf46b239da77fbd54f8e16db5fe315f9fd4b577754d76aaa5bdd3e4c	ok; formulas=3; parse_coverage=100.0%
+nuix/lisa_gang_000_1_1.pst.292.xls	bcd84b7111b76704439392f2ea400b175c00d1bee775c75c9beab7b8ac317f86	ok; formulas=15; parse_coverage=100.0%
+nuix/kevin_hyatt_000_1_1.pst.62.xls	630a73df829bc08037258348a2a0455ad335843db82a23d07e356f33938fa079	skipped; formulas=0
+nuix/scott_neal_000_1_1.pst.827.xls	86b8f2ac77f143b3a145b5171f9252fa560ef539534980b81697ebf78a9a28f2	ok; formulas=599; parse_coverage=99.3%
+nuix/daren_farmer_000_1_1.pst.1198.xls	1e46a480ebef2bcc32af6b63b5d89a1f6ef6da2a5fdc4005a9f8e85d178f79fc	ok; formulas=15; parse_coverage=100.0%
+nuix/sally_beck_000_1_2_1.pst.76.xls	d934c598129487fb38fc356fad26bf0d9d36455b5df64903f88e2943cd0dc0b4	skipped; import error: Import failed at stage "parse": Cannot parse workbook "sally_beck_000_1_2_1.pst.76.xls": not an .xlsx or .xls file (unrecognized signature)
+nuix/scott_neal_000_1_1.pst.708.xls	76f5ee17a9a39b1923004739b6adf979ebd5875ce722de804192b9545423934c	ok; formulas=568; parse_coverage=99.3%
+nuix/gerald_nemec_000_1_1.pst.159.xls	9ab4dbfb94ac0a27a300c22f3dc5050698f772a3017260f108f56b3dc6ac24c6	ok; formulas=8; parse_coverage=100.0%
+nuix/theresa_staab_000_1_1.pst.149.xls	08527ac9270077115021f8b22f18e14b99e33cc310ea95c275cbdef94378c5eb	ok; formulas=311; parse_coverage=100.0%
+nuix/lisa_gang_000_1_1.pst.312.xls	4bd8ab4deb1a154b089d4c4748c1e75673123cceddba6dd38ac45d180a114c32	ok; formulas=15; parse_coverage=100.0%
+nuix/shelley_corman_000_1_1.pst.57.xls	8412dbdc33af35f13a746f357fc4234b74e0ea5c8e354e0cd139a62f249ac895	ok; formulas=108; parse_coverage=100.0%
+nuix/lisa_gang_000_1_1.pst.280.xls	0402ff341098422b3684ae1ca5ca4e2447ed39b9be0c6953dc8ed6b56478efeb	ok; formulas=15; parse_coverage=100.0%
+nuix/scott_neal_000_1_1.pst.832.xls	d58deffd3e6ff8054917b4b3e8ec6e4e2ae3437840ff0028460e9906718ecc4a	ok; formulas=571; parse_coverage=99.3%
+nuix/scott_neal_000_1_1.pst.998.xls	c8a86c4e32e46b5c62fc7302f1a31a941a0ecd79c0843fbe58d5a4686741ad97	ok; formulas=430; parse_coverage=100.0%
+nuix/scott_neal_000_1_1.pst.694.xls	f0d631382a2fac0994ed419fc7feea06444c9097eb6797543505159a7b1a52ca	ok; formulas=589; parse_coverage=99.3%
+nuix/scott_neal_000_1_1.pst.685.xls	40ac08f537a5e70dcb4b26d051ee9b77ec27974b7f23d52ed4555090aacf62f3	ok; formulas=598; parse_coverage=99.3%
+nuix/darrell_schoolcraft_000_1_1_1.pst.245.xls	dc7169b7b803e03869d325bf19e76a320bf74a4de3620c29257c512fd5ca0684	skipped; formulas=0
+nuix/lisa_gang_000_1_1.pst.327.xls	c7d79ccd01723bb84492f773ba826f2930f3b3254421b43519960076133695ff	ok; formulas=15; parse_coverage=100.0%
+nuix/richard_sanders_000_1_2.pst.26.xls	bb642d0e7701fe7b3e65d9274ee1eeceed12f1fd6340dd5c6cf3bdef65824446	skipped; formulas=0
+nuix/lynn_blair_000_1_1.pst.158.xls	fe0748ce1578c6ff82d231e080152c9ab253e429d7177a80c74ff53e8b5dcec5	ok; formulas=12; parse_coverage=100.0%
+nuix/teb_lokey_000_1_1.pst.18.xls	01d7f85c24e31eb666492887ac252f4de22213d25190e6b29d077df48bfe4f47	skipped; formulas=0
+nuix/lisa_gang_000_1_1.pst.196.xls	761cbd7804a871970ddfd13d91fbe8dbe9fb19c4add45108ca9d29917042d871	ok; formulas=15; parse_coverage=100.0%
+nuix/scott_neal_000_1_1.pst.978.xls	0ac2c7c136f1d1af8a52c15dcc2d5b67cb2e40bd6a06d4d06e7cba7de9738385	ok; formulas=432; parse_coverage=100.0%
+nuix/dan_hyvl_000_1_1.pst.131.xls	d043589cf7f3716b51056bbb6467ebbbfdd4ba2e8d90d350e6c3977b5bb56360	ok; formulas=2; parse_coverage=100.0%
+nuix/lisa_gang_000_1_1.pst.156.xls	a9630c0fe24da71af0d2a4b3cc573bb25dcf4c206175fcdf6989493e34f36047	ok; formulas=15; parse_coverage=100.0%
+nuix/sara_shackleton_001_1_1.pst.346.xls	77f1f57e2659c4e6fe51116391092f16d197a9a4e5736a0556e95f0b52aeef05	ok; formulas=24; parse_coverage=100.0%
+nuix/darron_c_giron_002_1_1_1.pst.165.xls	914f4a7fddc06dd828d786558380a33f62685d284c0077499147fc3f3d146f6a	ok; formulas=210; parse_coverage=100.0%
+nuix/sara_shackleton_000_1_1_1.pst.54.xls	b14c67f2d1b35d4ff218752257d9f0be018e4070e92b367448abfd6e572ac8d5	ok; formulas=24; parse_coverage=100.0%
+nuix/marie_heard_000_1_1.pst.35.xls	25374d6a5f9c0b8ecab76e73d1a4e9f395fec7c6edabddbcdd49366e36f593be	ok; formulas=24; parse_coverage=100.0%
+nuix/darrell_schoolcraft_000_1_1_1.pst.306.xls	ebef9343eed2f801e0b31cc9882816e9a915818520ef516d8488c92c501a4950	skipped; formulas=0
+nuix/kimberly_watson_000_1_1.pst.70.xls	1a658e5b9a7c6ac5d2b74f4ced15a1430bae3e6e3d557a972512c1aa8731163f	ok; formulas=368; parse_coverage=100.0%
+nuix/cara_semperger_000_1_1.pst.40.xls	d047f6af8e28d8f2ed094814baf3b844163285c41a23c24b37c6ac3cc13dd603	ok; formulas=14; parse_coverage=100.0%
+nuix/lisa_gang_000_1_1.pst.287.xls	51c4d0710acbbb4485ea5d02e62d7679f63dc3d5f127944f3421184427d9431c	ok; formulas=15; parse_coverage=100.0%
