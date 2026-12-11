@@ -5,7 +5,7 @@ import { formatImpact, runImpact } from './impact.js';
 import { runPreflightCommand, type PreflightOptions } from './preflight.js';
 import { runMcpCommand } from './mcp.js';
 import { formatQuery, runQuery } from './query.js';
-import { formatStats, runStatsCommand } from './stats.js';
+import { formatHandcheck, formatStats, runHandcheckCommand, runStatsCommand } from './stats.js';
 import { formatFindings, runSmellsCommand } from './smells.js';
 import { formatTrace, runTrace } from './trace.js';
 
@@ -125,6 +125,25 @@ program
   .action(async (dir: string) => {
     try {
       console.log(formatStats(await runStatsCommand(dir)));
+      process.exit(0);
+    } catch (e) {
+      console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);
+      process.exit(1);
+    }
+  });
+program
+  .command('handcheck <dir>')
+  .description('Write eval/handcheck.csv with random findings to label by hand')
+  .option('--seed <n>', 'random seed', '42')
+  .option('--count <n>', 'number of findings', '40')
+  .action(async (dir: string, opts: { seed: string; count: string }) => {
+    try {
+      const seed = Number.parseInt(opts.seed, 10);
+      const count = Number.parseInt(opts.count, 10);
+      if (!Number.isInteger(seed) || !Number.isInteger(count) || count < 1) {
+        throw new Error('--seed and --count must be integers, and --count at least 1');
+      }
+      console.log(formatHandcheck(await runHandcheckCommand(dir, seed, count), count));
       process.exit(0);
     } catch (e) {
       console.error(`Error: ${e instanceof Error ? e.message : String(e)}`);

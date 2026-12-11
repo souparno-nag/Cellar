@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { runSmells } from '../core/smells.js';
+import { runSmells, type Finding } from '../core/smells.js';
+import { mulberry32, sample } from '../eval/prng.js';
 import { importBytesToMemory } from './memory-import.js';
 import { loadSmellQueries } from './query-files.js';
 
@@ -124,6 +125,67 @@ export async function runStatsCommand(dir: string): Promise<CorpusStats> {
   mkdirSync('eval/results', { recursive: true });
   writeFileSync(CORPUS_PATH, JSON.stringify(stats, null, 2) + '\n');
   return stats;
+}
+
+export const HANDCHECK_PATH = 'eval/handcheck.csv';
+
+export interface HandcheckResult {
+  total: number;
+  written: number;
+  failed: number;
+  path: string;
+}
+
+function csvField(s: string): string {
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
+/** Draws `count` random Findings from every spreadsheet in `dir` and writes eval/handcheck.csv. */
+export async function runHandcheckCommand(dir: string, seed = 42, count = 40): Promise<HandcheckResult> {
+  const names = readdirSync(dir)
+    .filter((f) => ['.xlsx', '.xls'].includes(extname(f).toLowerCase()))
+    .sort();
+  const queries = loadSmellQueries();
+  const all: Array<{ workbook: string; finding: Finding }> = [];
+  let failed = 0;
+  for (const file of names) {
+    try {
+      const bytes = new Uint8Array(readFileSync(join(dir, file)));
+      const imp = await importBytesToMemory(bytes, file, {
+        sha256: createHash('sha256').update(bytes).digest('hex'),
+        importedAt: new Date().toISOString(),
+        cellarVersion: 'handcheck',
+      });
+      for (const finding of await runSmells(imp.runner, queries)) all.push({ workbook: file, finding });
+    } catch {
+      failed++;
+    }
+  }
+  const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+  all.sort(
+    (a, b) =>
+      cmp(a.workbook, b.workbook) || cmp(a.finding.smell, b.finding.smell) || cmp(a.finding.cell, b.finding.cell),
+  );
+  const chosen = sample(all, count, mulberry32(seed));
+  const lines = ['workbook,smell,cell,severity,evidence,label,notes'];
+  for (const { workbook, finding } of chosen) {
+    const evidence: Record<string, unknown> = { ...finding.evidence };
+    if (finding.smell === 'hardcoded-in-formula-run') delete evidence['value'];
+    lines.push(
+      [workbook, finding.smell, finding.cell, finding.severity, JSON.stringify(evidence)]
+        .map(csvField)
+        .concat(['', ''])
+        .join(','),
+    );
+  }
+  mkdirSync('eval', { recursive: true });
+  writeFileSync(HANDCHECK_PATH, lines.join('\n') + '\n');
+  return { total: all.length, written: chosen.length, failed, path: HANDCHECK_PATH };
+}
+
+export function formatHandcheck(r: HandcheckResult, count: number): string {
+  const note = r.total < count ? ` (only ${r.total} findings in the corpus, fewer than ${count})` : '';
+  return `Wrote ${r.path}: ${r.written} of ${r.total} findings${note}; ${r.failed} files failed`;
 }
 
 export function formatStats(s: CorpusStats): string {
