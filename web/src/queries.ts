@@ -31,3 +31,19 @@ for (const path of Object.keys(files).sort()) {
   });
   smellQueryTexts.push({ file, raw });
 }
+
+const edgeFiles = import.meta.glob('../../queries/web/*.cypher', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+
+/** The two graph-panel edge queries: statement for the worker, raw text for "Show the Cypher". */
+export const edgeQueries: { direct: ShownQuery & { statement: string }; range: ShownQuery & { statement: string } } = (() => {
+  const pick = (name: string): ShownQuery & { statement: string } => {
+    const path = Object.keys(edgeFiles).find((k) => k.endsWith(`/${name}`));
+    if (!path) throw new Error(`missing queries/web/${name}`);
+    return { file: name, raw: edgeFiles[path], statement: parseQueryFile(edgeFiles[path]).statement };
+  };
+  return { direct: pick('edges-direct.cypher'), range: pick('edges-range.cypher') };
+})();

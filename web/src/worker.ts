@@ -5,7 +5,7 @@ import { runSmells, type Finding } from '../../src/core/smells.js';
 import { impactBfs, traceBfs } from '../../src/core/traversal.js';
 import type { QueryRow } from '../../src/core/runner.js';
 import schemaText from '../../queries/schema.cypher?raw';
-import { smellQueries } from './queries.js';
+import { edgeQueries, smellQueries } from './queries.js';
 import { EngineError, Meter, WasmRunner, type Snapshot } from './wasm-runner.js';
 
 declare const __CELLAR_VERSION__: string;
@@ -26,6 +26,21 @@ export interface Hit {
   a1: string;
   steps: number;
 }
+export interface GraphNode {
+  id: string;
+  sheet: string;
+  kind: string;
+}
+export interface GraphData {
+  nodes: GraphNode[];
+  edges: Array<{ source: string; target: string }>;
+  /** Ranges drawn as nodes; each has a "reads" edge from the dependent and a "covers" edge to the cell. */
+  rangeNodes: string[];
+  leftOut: number;
+  root: string;
+}
+export const GRAPH_CAP = 300;
+export const GRAPH_STEPS = 3;
 export type ToWorker =
   | { type: 'load'; bytes: ArrayBuffer; fileName: string }
   | { type: 'select'; cell: string; mode: 'precedents' | 'dependents' | 'both' };
@@ -39,7 +54,7 @@ export type FromWorker =
       findings: Finding[];
       smellMeter: Snapshot;
     }
-  | { type: 'selected'; cell: string; precedents: Hit[]; dependents: Hit[]; meter: Snapshot }
+  | { type: 'selected'; cell: string; precedents: Hit[]; dependents: Hit[]; graph: GraphData; meter: Snapshot }
   | { type: 'error'; message: string; fatal: boolean };
 
 const engine = (f: string): string =>
@@ -58,6 +73,7 @@ const post = (m: FromWorker): void => (self as unknown as Worker).postMessage(m)
 
 let dead = false;
 let current: Meter | null = null;
+let kindById = new Map<string, string>();
 
 async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
   const d = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
@@ -109,6 +125,7 @@ async function load(bytes: ArrayBuffer, fileName: string): Promise<void> {
   const smellMeter = meter.snapshot();
   meter.reset();
   current = meter;
+  kindById = new Map(batch.cells.map((c) => [c.id, c.kind]));
 
   const byId = new Map<string, number | null>();
   for (const c of batch.cells) byId.set(c.id, c.level);
@@ -137,12 +154,47 @@ async function load(bytes: ArrayBuffer, fileName: string): Promise<void> {
   });
 }
 
+async function buildGraph(meter: Meter, cell: string, precedents: Hit[], dependents: Hit[]): Promise<GraphData> {
+  const near = [...precedents, ...dependents]
+    .filter((h) => h.steps <= GRAPH_STEPS)
+    .map((h) => ({ id: `${h.sheet}!${h.a1}`, steps: h.steps }));
+  near.sort((a, b) => a.steps - b.steps || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const ids: string[] = [cell];
+  const seen = new Set(ids);
+  for (const n of near) {
+    if (!seen.has(n.id)) {
+      seen.add(n.id);
+      ids.push(n.id);
+    }
+  }
+  const leftOut = Math.max(0, ids.length - GRAPH_CAP);
+  const shown = ids.slice(0, GRAPH_CAP);
+  const direct = await meter.run(edgeQueries.direct.statement, { ids: shown });
+  const range = await meter.run(edgeQueries.range.statement, { ids: shown });
+  const ranges = new Set<string>();
+  const edges: Array<{ source: string; target: string }> = [];
+  for (const r of direct) edges.push({ source: String(r.source), target: String(r.target) });
+  for (const r of range) {
+    const rid = String(r.range);
+    ranges.add(rid);
+    edges.push({ source: String(r.source), target: rid }, { source: rid, target: String(r.target) });
+  }
+  return {
+    nodes: shown.map((id) => ({ id, sheet: splitId(id).sheet, kind: kindById.get(id) ?? 'empty' })),
+    edges,
+    rangeNodes: [...ranges].sort(),
+    leftOut,
+    root: cell,
+  };
+}
+
 async function select(cell: string, mode: 'precedents' | 'dependents' | 'both'): Promise<void> {
   if (!current) return;
   current.reset();
   const precedents = mode === 'dependents' ? [] : toHits(await traceBfs(current, cell));
   const dependents = mode === 'precedents' ? [] : toHits(await impactBfs(current, [cell]));
-  post({ type: 'selected', cell, precedents, dependents, meter: current.snapshot() });
+  const graph = await buildGraph(current, cell, precedents, dependents);
+  post({ type: 'selected', cell, precedents, dependents, graph, meter: current.snapshot() });
 }
 
 self.onmessage = async (ev: MessageEvent<ToWorker>) => {
