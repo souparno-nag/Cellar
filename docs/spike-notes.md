@@ -184,3 +184,5 @@ Run by Kiro on the owner's behalf on 2026-12-10, not by the owner. A scripted MC
 ## Reproducibility test
 - `test/eval/reproducible.test.ts` runs `runEval` twice (seed 42, `samples/lemonade-clean.xlsx` only, no Enron) and compares `renderInjectionJson`. Measured on 2026-12-11: 28.0 s for the test, 28.5 s for `vitest run` on that file alone.
 - `npm test` total: 29.1 s wall clock (77 tests in 10 files, all passing). Before this test the suite ran in under 2 s, so the test accounts for nearly all of the time.
+## WASM spike history
+- `web/spike.ts` (the WASM spike worker) was deleted in task 7.2 of the Surfaces spec. The Vite page replaces it and `web/index.html` is no longer the spike page. The file stays in git history.

@@ -14,7 +14,10 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "eval": "npm run build && node dist/eval/run.js",
-    "test": "vitest run"
+    "test": "vitest run",
+    "web:copy-engine": "node scripts/copy-engine.mjs",
+    "web:dev": "vite web",
+    "web:build": "vite build web --base /Cellar/"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -28,6 +31,7 @@
     "@types/node": "^18.19.0",
     "fast-check": "^4.11.0",
     "typescript": "^5.9.3",
+    "vite": "^6.4.6",
     "vitest": "^3.2.7"
   }
 }

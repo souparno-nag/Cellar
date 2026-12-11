@@ -160,3 +160,4 @@ data/
 spike.rl
 web/dist/
 eval/handcheck.csv
+web/public/relate/
