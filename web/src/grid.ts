@@ -36,6 +36,21 @@ function show(v: GridCell['value']): string {
   return v === null ? '' : String(v);
 }
 
+/** Paint selection and highlight classes on the cells currently in the table. */
+export function applyHighlight(
+  host: HTMLElement,
+  selected: string | null,
+  precedents: Set<string>,
+  dependents: Set<string>,
+): void {
+  host.querySelectorAll<HTMLElement>('td[data-id]').forEach((td) => {
+    const id = td.dataset.id ?? '';
+    td.classList.toggle('selected', id === selected);
+    td.classList.toggle('precedent', precedents.has(id));
+    td.classList.toggle('dependent', dependents.has(id));
+  });
+}
+
 /**
  * Draw one sheet's used range as a table. Cells carry data-id so later code can
  * find them. Finding ids get the `finding` class. Values are clipped by CSS only.

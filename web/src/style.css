@@ -19,3 +19,12 @@ table.grid td.label { background: #e8e8e8; }
 table.grid td.formula { background: #fff; }
 table.grid td.empty { background: #fff; }
 table.grid td.finding { outline: 2px solid #d00; outline-offset: -2px; }
+
+table.grid td { cursor: pointer; }
+table.grid td.precedent { background: #bfe3ff; }
+table.grid td.dependent { background: #ffd2a8; }
+table.grid td.selected { outline: 2px solid #1a4; outline-offset: -2px; }
+table.grid td.finding.selected { outline-color: #d00; }
+#controls { display: flex; gap: 12px; align-items: center; margin: 4px 0; }
+#detail { margin: 4px 0 8px; min-height: 1.4em; font-family: ui-monospace, monospace; }
+.badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 8px; background: #36c; color: #fff; font-size: 12px; }

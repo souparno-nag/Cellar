@@ -1,7 +1,7 @@
 import demoUrl from '../../samples/lemonade.xlsx?url';
 import './style.css';
-import { renderGrid, type SheetData } from './grid.js';
-import type { FromWorker, ToWorker } from './worker.js';
+import { applyHighlight, renderGrid, type SheetData } from './grid.js';
+import type { FromWorker, Hit, ToWorker } from './worker.js';
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -17,6 +17,14 @@ const drop = $('drop');
 const demo = $<HTMLButtonElement>('demo');
 const tabs = $('tabs');
 const gridHost = $('grid');
+const detail = $('detail');
+
+type Mode = 'precedents' | 'dependents' | 'both';
+let mode: Mode = 'both';
+let selectedId: string | null = null;
+let lastPrecedents: Hit[] = [];
+let lastDependents: Hit[] = [];
+const hitId = (h: Hit): string => `${h.sheet}!${h.a1}`;
 
 let sheets: SheetData[] = [];
 let selectedSheet = 0;
@@ -36,6 +44,14 @@ function drawTabs(): void {
     b.className = 'tab' + (i === selectedSheet ? ' active' : '');
     b.textContent = s.name;
     b.dataset.sheet = s.name;
+    const n = shownPrecedents().filter((h) => h.sheet === s.name).length;
+    if (n > 0) {
+      const badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent = String(n);
+      badge.title = `${n} precedent${n === 1 ? '' : 's'} on this sheet`;
+      b.appendChild(badge);
+    }
     b.onclick = () => {
       selectedSheet = i;
       drawTabs();
@@ -48,7 +64,55 @@ function drawTabs(): void {
 function drawGrid(): void {
   const s = sheets[selectedSheet];
   if (s) renderGrid(gridHost, s, findingIds);
+  paint();
 }
+
+const shownPrecedents = (): Hit[] => (mode === 'dependents' ? [] : lastPrecedents);
+const shownDependents = (): Hit[] => (mode === 'precedents' ? [] : lastDependents);
+
+function paint(): void {
+  applyHighlight(
+    gridHost,
+    selectedId,
+    new Set(shownPrecedents().map(hitId)),
+    new Set(shownDependents().map(hitId)),
+  );
+}
+
+function showDetail(): void {
+  if (!selectedId) return;
+  const i = selectedId.lastIndexOf('!');
+  const sheet = sheets.find((s) => s.name === selectedId!.slice(0, i));
+  const cell = sheet?.cells.find((c) => c.a1 === selectedId!.slice(i + 1));
+  const formula = cell?.formula != null ? `=${cell.formula}` : '(no formula)';
+  const value = cell?.value == null ? '(blank)' : String(cell.value);
+  const level = cell?.level == null ? '-' : String(cell.level);
+  detail.textContent = `${selectedId}  formula: ${formula}  value: ${value}  level: ${level}`;
+}
+
+function select(id: string): void {
+  selectedId = id;
+  lastPrecedents = [];
+  lastDependents = [];
+  showDetail();
+  paint();
+  drawTabs();
+  send({ type: 'select', cell: id, mode: 'both' });
+}
+
+gridHost.addEventListener('click', (e) => {
+  const td = (e.target as HTMLElement).closest<HTMLElement>('td[data-id]');
+  if (td?.dataset.id && !stopped) select(td.dataset.id);
+});
+
+document.querySelectorAll<HTMLInputElement>('input[name="mode"]').forEach((r) => {
+  r.addEventListener('change', () => {
+    if (!r.checked) return;
+    mode = r.value as Mode;
+    drawTabs();
+    paint();
+  });
+});
 
 function loadBytes(bytes: ArrayBuffer, fileName: string): void {
   if (stopped) return;
@@ -64,11 +128,21 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     sheets = m.sheets;
     selectedSheet = 0;
     findingIds = new Set(m.findings.map((f) => f.cell));
+    selectedId = null;
+    lastPrecedents = [];
+    lastDependents = [];
+    detail.textContent = 'Click a cell to see what feeds it and what it feeds.';
     setStatus(
       `${m.fileName}: ${m.counts.sheets} sheets, ${m.counts.cells} cells, ${m.counts.formulas} formula cells`,
     );
     drawTabs();
     drawGrid();
+  } else if (m.type === 'selected') {
+    if (m.cell !== selectedId) return;
+    lastPrecedents = m.precedents;
+    lastDependents = m.dependents;
+    drawTabs();
+    paint();
   } else if (m.type === 'error') {
     if (m.fatal) {
       stopped = true;
