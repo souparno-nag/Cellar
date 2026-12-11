@@ -164,3 +164,4 @@ web/public/relate/
 # Vendored third-party skill (reinstall from skills-lock.json)
 .agents/
 .claude/skills/design-taste-frontend
+.taste-skill/
