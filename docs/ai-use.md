@@ -76,3 +76,50 @@ What the AI agent wrote and what the user changed, one entry per milestone check
 **User changed:**
 - _Add any edits made during M4 here._
 - Manual task B (the MCP demo check) is the user's and is not run or marked by the agent.
+
+## M5: Evaluation
+
+**Agent wrote:**
+- The `cellar stats` command (`src/cli/stats.ts`, `src/cli/memory-import.ts`): corpus Parse_Coverage, import times and smell shares over `data/enron`, with output in `eval/results/corpus.json`.
+- The `cellar handcheck` command and the seeded sampler (`src/eval/prng.ts`) for the hand-checked findings sample. The `label` column is left empty for the owner.
+- The Enron corpus fetch script (`scripts/fetch-enron-corpus.sh`) and the sample hash list.
+- The injection evaluation in `src/eval/`: workbook helpers, formula token editor and metrics (`workbook.ts`, `metrics.ts`), six injection operators with site finders (`operators.ts`), the runner and report (`run.ts`, `report.ts`), and `eval/results/injection.json` and `injection.md`.
+- `test/eval/reproducible.test.ts`, which runs the evaluation twice with seed 42 on `samples/lemonade-clean.xlsx` and compares the output.
+- The "Corpus run", "Evaluation run" and "Reproducibility test" sections of `docs/spike-notes.md`.
+
+**Notes for review:**
+- Recall for range stops short is 33.1% in the seed-42 run. It is reported as measured and was not tuned.
+- The reproducibility test takes about 28 s, so `npm test` went from under 2 s to about 29 s.
+- The corpus run covers all 50 files in `data/enron`, not the 15-workbook cut. One file failed to import.
+
+**User changed:**
+- _Add any edits made during M5 here._
+- The hand-checked labels are the user's to fill in.
+
+## M6: Browser page
+
+**Agent wrote:**
+- `src/core/load.ts`: the pure batch-loading logic moved out of `src/cli/loader.ts` (`loadGraph`), so the page and the CLI share it. `src/cli/loader.ts` now calls it.
+- The Vite page scaffold: `vite` config, `scripts/copy-engine.mjs`, the page shell in `web/index.html`, and the `web:*` scripts in `package.json`. The WASM spike page `web/spike.ts` was deleted.
+- The engine runner and worker (`web/src/wasm-runner.ts`, `web/src/queries.ts`, `web/src/worker.ts`): `WasmRunner`, the statement `Meter`, the 50,000 formula-cell cap, and a fresh `RelateDb` per load.
+- The page (`web/src/main.ts`, `web/src/grid.ts`, `web/src/style.css`): drop zone, demo workbook button, sheet grid, precedent and dependent highlighting across sheets, the smells panel and the "Show the Cypher" toggle.
+- The graph panel (`web/src/graph.ts`, `queries/web/edges-direct.cypher`, `queries/web/edges-range.cypher`) using Cytoscape.js.
+
+**User changed:**
+- _Add any edits made during M6 here._
+
+## M7: Deploy, smoke and README
+
+**Agent wrote:**
+- `scripts/smoke.sh` and `scripts/smoke-check.mjs`: build, import and smells on `samples/lemonade.xlsx`, then compare the findings with the Answer_Key.
+- `README.md` in the Devpost skeleton order, with results taken from `eval/results/` and `docs/spike-notes.md`.
+- `.github/workflows/pages.yml` and the README page lines.
+- The "Deployment check" section of `docs/spike-notes.md`: `curl -sI` against the published page and `relate_bg.wasm`, which returned HTTP 200 and `application/wasm`.
+
+**Notes for review:**
+- The submission checklist (`docs/submission-checklist.md`) is not written yet and is not part of this entry.
+- Manual task D (fresh Chrome profile demo) is open, so the deployment is not signed off.
+
+**User changed:**
+- _Add any edits made during M7 here._
+- Manual tasks A to E are the user's and are not run or marked by the agent.
