@@ -1,0 +1,21 @@
+body { font: 14px system-ui, sans-serif; margin: 0; padding: 16px; color: #222; }
+#drop { border: 2px dashed #999; padding: 24px; text-align: center; margin-bottom: 8px; }
+#drop.over { background: #eef6ff; border-color: #36c; }
+#status { margin: 8px 0; min-height: 1.4em; }
+#status.error { color: #b00020; }
+#tabs { display: flex; gap: 4px; margin-bottom: 4px; flex-wrap: wrap; }
+.tab { border: 1px solid #bbb; background: #f4f4f4; padding: 4px 10px; cursor: pointer; }
+.tab.active { background: #fff; border-bottom-color: #fff; font-weight: 600; }
+#layout { display: flex; gap: 16px; align-items: flex-start; }
+#grid { flex: 1; overflow: auto; max-height: 70vh; }
+#smells { width: 380px; }
+footer { margin-top: 16px; color: #666; }
+
+table.grid { border-collapse: collapse; }
+table.grid th { background: #f0f0f0; font-weight: 500; color: #666; padding: 2px 6px; position: sticky; top: 0; }
+table.grid td { border: 1px solid #e2e2e2; padding: 2px 6px; max-width: 160px; min-width: 48px; height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.grid td.input { background: #fff6d6; }
+table.grid td.label { background: #e8e8e8; }
+table.grid td.formula { background: #fff; }
+table.grid td.empty { background: #fff; }
+table.grid td.finding { outline: 2px solid #d00; outline-offset: -2px; }
