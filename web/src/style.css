@@ -28,3 +28,8 @@ table.grid td.finding.selected { outline-color: #d00; }
 #controls { display: flex; gap: 12px; align-items: center; margin: 4px 0; }
 #detail { margin: 4px 0 8px; min-height: 1.4em; font-family: ui-monospace, monospace; }
 .badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 8px; background: #36c; color: #fff; font-size: 12px; }
+.finding-row { border-bottom: 1px solid #ddd; padding: 4px 0; cursor: pointer; }
+.finding-row:hover { background: #f4f8ff; }
+.finding-row code { display: block; font-size: 12px; color: #555; word-break: break-all; }
+.sev-high > div { color: #b00020; font-weight: 600; }
+#smells pre { font-size: 11px; background: #f6f6f6; padding: 6px; overflow: auto; white-space: pre-wrap; }

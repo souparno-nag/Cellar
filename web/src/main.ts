@@ -2,6 +2,10 @@ import demoUrl from '../../samples/lemonade.xlsx?url';
 import './style.css';
 import { applyHighlight, renderGrid, type SheetData } from './grid.js';
 import type { FromWorker, Hit, ToWorker } from './worker.js';
+import type { Finding } from '../../src/core/smells.js';
+import { SEVERITY_ORDER } from '../../src/core/smells.js';
+import { smellQueryTexts } from './queries.js';
+import type { Snapshot } from './wasm-runner.js';
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -30,6 +34,13 @@ let sheets: SheetData[] = [];
 let selectedSheet = 0;
 let findingIds = new Set<string>();
 let stopped = false;
+let findings: Finding[] = [];
+let smellMeter: Snapshot | null = null;
+let hopMeter: Snapshot | null = null;
+const smellsList = $('smells-list');
+const smellsCypher = $('smells-cypher');
+const hopCypher = $('hop-cypher');
+const showCypher = $<HTMLInputElement>('show-cypher');
 
 function setStatus(text: string, isError = false): void {
   status.textContent = text;
@@ -90,6 +101,71 @@ function showDetail(): void {
   detail.textContent = `${selectedId}  formula: ${formula}  value: ${value}  level: ${level}`;
 }
 
+function drawSmells(): void {
+  smellsList.replaceChildren();
+  const sorted = [...findings].sort(
+    (a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity),
+  );
+  if (sorted.length === 0) smellsList.textContent = 'No findings.';
+  for (const f of sorted) {
+    const row = document.createElement('div');
+    row.className = `finding-row sev-${f.severity}`;
+    row.dataset.cell = f.cell;
+    const head = document.createElement('div');
+    head.textContent = `${f.severity} · ${f.smell} · ${f.cell}`;
+    const ev = document.createElement('code');
+    ev.textContent = JSON.stringify(f.evidence);
+    row.append(head, ev);
+    row.onclick = () => selectFinding(f.cell);
+    smellsList.appendChild(row);
+  }
+  drawCypher();
+}
+function drawCypher(): void {
+  const on = showCypher.checked;
+  smellsCypher.hidden = !on || !smellMeter;
+  hopCypher.hidden = !on || !hopMeter;
+  smellsCypher.replaceChildren();
+  hopCypher.replaceChildren();
+  if (on && smellMeter) {
+    const count = document.createElement('p');
+    count.textContent = `${smellMeter.queries} queries, ${smellMeter.ms} ms on Relate WASM`;
+    smellsCypher.appendChild(count);
+    for (const q of smellQueryTexts) {
+      const pre = document.createElement('pre');
+      pre.textContent = q.raw;
+      pre.title = q.file;
+      smellsCypher.appendChild(pre);
+    }
+  }
+  if (on && hopMeter) {
+    const note = document.createElement('p');
+    note.textContent =
+      'These traversals run in TypeScript: one hop query per level, repeated until no new cells appear.';
+    const count = document.createElement('p');
+    count.textContent = `${hopMeter.queries} queries, ${hopMeter.ms} ms on Relate WASM`;
+    hopCypher.append(note, count);
+    for (const st of hopMeter.statements) {
+      const pre = document.createElement('pre');
+      pre.textContent = st;
+      hopCypher.appendChild(pre);
+    }
+  }
+}
+showCypher.addEventListener('change', drawCypher);
+function selectFinding(id: string): void {
+  const i = id.lastIndexOf('!');
+  const idx = sheets.findIndex((s) => s.name === id.slice(0, i));
+  if (idx >= 0 && idx !== selectedSheet) {
+    selectedSheet = idx;
+    drawTabs();
+    drawGrid();
+  }
+  select(id);
+  gridHost
+    .querySelector<HTMLElement>(`td[data-id="${CSS.escape(id)}"]`)
+    ?.scrollIntoView({ block: 'center', inline: 'center' });
+}
 function select(id: string): void {
   selectedId = id;
   lastPrecedents = [];
@@ -127,6 +203,9 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
   } else if (m.type === 'loaded') {
     sheets = m.sheets;
     selectedSheet = 0;
+    findings = m.findings;
+    smellMeter = m.smellMeter;
+    hopMeter = null;
     findingIds = new Set(m.findings.map((f) => f.cell));
     selectedId = null;
     lastPrecedents = [];
@@ -137,10 +216,13 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     );
     drawTabs();
     drawGrid();
+    drawSmells();
   } else if (m.type === 'selected') {
     if (m.cell !== selectedId) return;
     lastPrecedents = m.precedents;
     lastDependents = m.dependents;
+    hopMeter = m.meter;
+    drawCypher();
     drawTabs();
     paint();
   } else if (m.type === 'error') {

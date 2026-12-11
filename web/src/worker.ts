@@ -103,6 +103,7 @@ async function load(bytes: ArrayBuffer, fileName: string): Promise<void> {
     skipStatement: (s) => /^CREATE\s+FULLTEXT\s+INDEX/i.test(s),
     onProgress: (done, total) => post({ type: 'progress', stage: 'loading', done, total }),
   });
+  meter.reset();
   post({ type: 'progress', stage: 'smells', done: 0, total: smellQueries.length });
   const findings = await runSmells(meter, smellQueries);
   const smellMeter = meter.snapshot();
