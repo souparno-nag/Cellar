@@ -40,7 +40,7 @@ node dist/cli/index.js preflight stores/lemonade.rl --cell Assumptions!B3 --valu
 relate query stores/lemonade.rl 'MATCH (c:Cell) RETURN count(c)'
 ```
 
-`import` writes and checkpoints the store. Every other command opens it read-only. `node dist/cli/index.js mcp stores/lemonade.rl` starts the MCP server. A Chrome-only browser page is planned at the demo link above. `bash scripts/smoke.sh` checks a clean clone end to end.
+`import` writes and checkpoints the store. Every other command opens it read-only. `node dist/cli/index.js mcp stores/lemonade.rl` starts the MCP server. The browser page (Chrome only) is at the demo link above. To run it locally, use `npm run web:copy-engine` then `npm run web:dev`. GitHub Actions publishes it to GitHub Pages on every push to `main`. `bash scripts/smoke.sh` checks a clean clone end to end.
 
 ## Where the data lives
 
