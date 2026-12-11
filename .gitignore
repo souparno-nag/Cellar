@@ -161,3 +161,6 @@ spike.rl
 web/dist/
 eval/handcheck.csv
 web/public/relate/
+# Vendored third-party skill (reinstall from skills-lock.json)
+.agents/
+.claude/skills/design-taste-frontend
