@@ -4,8 +4,8 @@
 
 Cellar turns an Excel workbook into a formula graph in Relate. Trace any number to its inputs, see what an edit will break, and catch silent errors.
 
-- Live demo: <!-- DEMO LINK -->
-- Video: <!-- VIDEO LINK -->
+- Live demo: https://souparno-nag.github.io/Cellar/ (Chrome)
+- Video: https://youtu.be/fIKOu4QhORM
 
 ## Use case
 
