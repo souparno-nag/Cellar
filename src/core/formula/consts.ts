@@ -4,8 +4,8 @@
 import { tokenize } from './tokenizer.js';
 import type { Token } from './tokenizer.js';
 
-/** Numeric values never recorded as constants. */
-export const IGNORED_VALUES: ReadonlySet<number> = new Set([0, 1]);
+/** Numeric values never recorded as constants. -1 is a sign flip, like 1 a unit. */
+export const IGNORED_VALUES: ReadonlySet<number> = new Set([0, 1, -1]);
 
 /**
  * Zero-based argument positions that are counts or positions rather than data,
